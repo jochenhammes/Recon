@@ -103,7 +103,7 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
               <a href="https://www.gaain.org/centiloid-project" target="_blank" rel="noreferrer">
                 {t("Centiloid Project")}
               </a>
-              {t(". Die heruntergeladene ZIP-Datei direkt hier auswählen.")}
+              {t(". Der Einfachheit halber am besten die ZIP-Datei entpacken und nur die NIfTI-Dateien aus dem Ordner nifti/2mm importieren (voi_ctx, voi_WhlCbl, voi_CerebGry, voi_WhlCblBrnStm, voi_Pons – alle fünf auf einmal auswählen). Die ZIP-Datei selbst funktioniert ebenfalls.")}
             </>
           }
         >
@@ -111,7 +111,7 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
           <a href="https://www.gaaindata.org/data/centiloid/Centiloid_Std_VOI.zip" target="_blank" rel="noreferrer" download>
             {t("Centiloid_Std_VOI.zip")}
           </a>{" "}
-          {t("herunterladen und hier auswählen.")}
+          {t("herunterladen, entpacken und die NIfTI-Dateien aus nifti/2mm hier auswählen.")}
         </InfoText>
       )}
 

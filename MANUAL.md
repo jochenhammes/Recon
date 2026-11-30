@@ -402,8 +402,10 @@ Herkunft, Lizenzen und Aufbereitung aller Daten: [Hirnvorlagen-Quellen.md](Hirnv
 
 Bereich **SUVR & Centiloid** (Leiste: *SUVR & Centiloid*), Karte **Centiloid**.
 
-1. **Centiloid-VOIs laden …**: `Centiloid_Std_VOI.zip` von GAAIN herunterladen (Link in der Karte) und die ZIP-Datei
-   direkt auswählen. Die VOIs werden wegen der GAAIN-Nutzungsbedingungen nicht mitgeliefert.
+1. **Centiloid-VOIs laden …**: `Centiloid_Std_VOI.zip` von GAAIN herunterladen (Link in der Karte), entpacken und
+   der Einfachheit halber nur die fünf NIfTI-Dateien aus `nifti/2mm` auswählen (`voi_ctx`, `voi_WhlCbl`,
+   `voi_CerebGry`, `voi_WhlCblBrnStm`, `voi_Pons`, alle auf einmal); die ZIP-Datei selbst geht auch. Die VOIs werden
+   wegen der GAAIN-Nutzungsbedingungen nicht mitgeliefert.
    *VOIs anzeigen* blendet sie als Labels ein.
 2. **Kalibrierung** wählen:
    - *Florbetaben – Recon-Studio-Pipeline (GAAIN-kalibriert)* bzw. *PiB – Recon-Studio-Pipeline* für die automatische
