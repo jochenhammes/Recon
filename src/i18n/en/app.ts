@@ -268,4 +268,10 @@ export const app: Record<string, string> = {
   "✓ registriert": "✓ registered",
   "GAAIN-kalibrierte Gleichung: gilt für die affine Recon-Studio-Normalisierung (T1 → MNI); dieser Datensatz wurde nichtlinear oder mit einer importierten Verformung normalisiert – besser die Standardgleichung wählen oder neu normalisieren.": "GAAIN-calibrated equation: applies to the affine Recon Studio normalization (T1 → MNI); this dataset was normalized nonlinearly or with an imported deformation – better choose the standard equation or normalize again.",
   "vorhandener MNI-Datensatz (ohne erneute Normalisierung)": "existing MNI dataset (no new normalization)",
+  "CT-Pipeline: nicht an GAAIN-Referenzdaten validiert – Werte nur orientierend; die GAAIN-kalibrierte Gleichung wurde für die MRT-Pipeline bestimmt.": "CT pipeline: not validated against the GAAIN reference data – values for orientation only; the GAAIN-calibrated equation was determined for the MRI pipeline.",
+  "Keine CT-Vorlage.": "No CT template.",
+  "1/4 PET und CT aus derselben Aufnahme – keine Registrierung nötig": "1/4 PET and CT from the same acquisition – no registration needed",
+  "1/4 PET → CT coregistrieren …": "1/4 Coregistering PET → CT …",
+  "2/4 CT → MNI (affin, CT-Vorlage) …": "2/4 CT → MNI (affine, CT template) …",
+  "CT-Pipeline (affin, nicht validiert)": "CT pipeline (affine, not validated)",
 };

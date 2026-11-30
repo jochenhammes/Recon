@@ -644,4 +644,9 @@ export const ui: Record<string, string> = {
   "Der Datensatz liegt bereits im MNI-Raum – keine erneute Normalisierung; die VOIs werden direkt ausgewertet.": "The dataset is already in MNI space – no new normalization; the VOIs are evaluated directly.",
   "Die vorhandene MNI-Kopie wird ohne erneute Normalisierung ausgewertet.": "The existing MNI copy is evaluated without a new normalization.",
   "Centiloid auswerten": "Evaluate Centiloid",
+  "Anatomie": "Anatomy",
+  "MRT (validiert)": "MRI (validated)",
+  "CT (z. B. aus PET/CT, nicht validiert)": "CT (e.g. from PET/CT, not validated)",
+  "CT-Vorlage": "CT template",
+  "PET → CT (gleiche Aufnahme: ohne Registrierung, sonst rigide), CT → MNI affin über die CT-Vorlage, dann VOI-Auswertung – nicht an GAAIN validiert, aber robuster als PET-only.": "PET → CT (same acquisition: no registration, otherwise rigid), CT → MNI affine via the CT template, then VOI evaluation – not validated against GAAIN, but more robust than PET-only.",
 };

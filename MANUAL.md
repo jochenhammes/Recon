@@ -418,7 +418,13 @@ Bereich **SUVR & Centiloid** (Leiste: *SUVR & Centiloid*), Karte **Centiloid**.
    - Die Level-1-Replikation ist erfüllt (Steigung 0,995, R² 0,992).
    - Die typische Abweichung von der Standardmethode beträgt ca. 4–5 CL (PiB) bzw. 6 CL (Florbetaben).
    - Details: `src/centiloid/README-calibration.md`.
-   Ohne MRT: *ohne MRT (PET-only)* – dazu vorher eine PET-Vorlage laden; diese Variante ist nicht validiert.
+   Das Feld **Anatomie** bietet MRT, CT und *ohne MRT (PET-only)* an (Vorauswahl: MRT, sonst das CT derselben
+   PET/CT-Aufnahme, sonst PET-only).
+   - **CT** (z. B. PET/CT ohne MRT): PET → CT ohne Registrierung, wenn beide aus derselben Aufnahme stammen (gleiche
+     FrameOfReference; eine Lagekorrektur in der App wird übernommen), sonst rigide; CT → MNI **affin** über eine
+     CT-Vorlage (*CT-Vorlage*: SPM12 Transmission oder Kopf-CT nach Rorden). Nicht an GAAIN validiert, die Werte sind
+     orientierend; anatomisch aber robuster als PET-only, weil Schädel und Hirnkontur unabhängig vom Tracer sind.
+   - **PET-only**: vorher eine PET-Vorlage laden; ebenfalls nicht validiert.
 4. **Daten schon im MNI-Raum** (z. B. vorher im Bereich *Standardraum* normalisiert, auch mit nachgebesserter
    Normalisierung, und übertragen): Dann wird nicht erneut normalisiert, der Button heißt *Centiloid auswerten*.
    - Ein PET im MNI-Raum (in der Liste mit „· MNI“) wird direkt ausgewertet.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CentiloidCandidate, centiloidSource } from "./source";
+import { type CentiloidCandidate, centiloidSource, defaultAnatomy } from "./source";
 
 const pet: CentiloidCandidate = { id: "p", dataset: {} };
 const mni = (id: string, sourceId?: string): CentiloidCandidate => ({ id, dataset: { derivedFrom: { sourceId, normalization: "affine" } } });
@@ -14,5 +14,14 @@ describe("centiloidSource", () => {
   });
   it("runs the pipeline when no standard-space version exists (derived maps do not count)", () => {
     expect(centiloidSource([pet, suvr, mni("x", "other")], "p")).toEqual({ kind: "pipeline", entryId: "p" });
+  });
+});
+
+describe("defaultAnatomy", () => {
+  it("prefers MRI, then a CT of the same acquisition, then any CT, else none", () => {
+    expect(defaultAnatomy([{ id: "ct", kind: "CT", frame: "F" }, { id: "mr", kind: "MR" }], "F")).toBe("mr");
+    expect(defaultAnatomy([{ id: "ct1", kind: "CT", frame: "X" }, { id: "ct2", kind: "CT", frame: "F" }], "F")).toBe("ct2");
+    expect(defaultAnatomy([{ id: "ct1", kind: "CT", frame: "X" }], "F")).toBe("ct1");
+    expect(defaultAnatomy([], "F")).toBeNull();
   });
 });

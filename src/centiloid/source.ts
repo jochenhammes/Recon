@@ -21,3 +21,18 @@ export function centiloidSource(entries: CentiloidCandidate[], petId: string): C
   const copy = entries.findLast((e) => inStandardSpace(e) && e.dataset.derivedFrom?.sourceId === petId);
   return copy ? { kind: "copy", entryId: copy.id } : { kind: "pipeline", entryId: petId };
 }
+
+export interface AnatomyCandidate {
+  id: string;
+  kind: "MR" | "CT";
+  /** DICOM FrameOfReferenceUID (same value as the PET: same PET/CT acquisition). */
+  frame?: string;
+}
+
+/** Pre-selected anatomy for the Centiloid pipeline: MRI first, else a CT of the same acquisition, else any CT, else none. */
+export function defaultAnatomy(anatomies: AnatomyCandidate[], petFrame?: string): string | null {
+  const mr = anatomies.find((a) => a.kind === "MR");
+  if (mr) return mr.id;
+  const sameFrame = petFrame ? anatomies.find((a) => a.kind === "CT" && a.frame === petFrame) : undefined;
+  return (sameFrame ?? anatomies.find((a) => a.kind === "CT"))?.id ?? null;
+}

@@ -179,6 +179,9 @@ function frameWindow(data: Float32Array): [number, number] {
 
 /** Name of a dataset in lists and selections: tag (if any), modality, file/series name. */
 /** Datasets transferred into a standard space are named after their source plus " · MNI". */
+const CT_PIPELINE_WARNING = () =>
+  tx("CT-Pipeline: nicht an GAAIN-Referenzdaten validiert – Werte nur orientierend; die GAAIN-kalibrierte Gleichung wurde für die MRT-Pipeline bestimmt.");
+
 function spaceSuffix(e: Entry): string {
   const d = e.dataset.derivedFrom;
   return d && !d.label ? " · MNI" : "";
@@ -1210,6 +1213,7 @@ function App() {
     ...templateEntries.map((e) => ({ id: e.id, label: tx(e.dataset.template!.name), kind: e.dataset.template!.kind })),
     ...bundledTemplates.filter((b) => !templateEntries.some((e) => e.dataset.template?.name === b.name)).map((b) => ({ id: `bundled:${b.id}`, label: tx("{name} · {space} (wird geladen)", { name: tx(b.name), space: b.space }), kind: b.kind })),
   ];
+  const templateOptionsFor = (kind: TemplateKind) => templateOptions.filter((o) => o.kind === kind).map((o) => ({ id: o.id, label: o.label }));
   const autoTemplateId =
     templateEntries.find((e) => e.dataset.template?.name === defaultName)?.id ??
     templateEntries.find((e) => e.dataset.template?.kind === subjectKind && !bundledTemplates.some((b) => b.name === e.dataset.template?.name))?.id ??
@@ -1285,8 +1289,13 @@ function App() {
     return n;
   }
 
+  /** CT for normalization: limited to the HU range of tissue and bone (metal/contrast outliers would dominate the matching). */
+  function clampCt(S: Entry): Entry {
+    return { ...S, dataset: { ...S.dataset, current: S.dataset.current.withData(Float32Array.from(S.dataset.current.data, (v) => Math.min(2000, Math.max(-1000, v)))) } };
+  }
+
   /** The chosen template as dataset (bundled templates are loaded on demand). */
-  async function resolveTemplate(choice: string): Promise<Entry | undefined> {
+  async function resolveTemplate(choice: string, select = true): Promise<Entry | undefined> {
     const existing = byId(choice);
     if (existing?.dataset.template) return existing;
     const id = choice.replace(/^bundled:/, "");
@@ -1294,7 +1303,7 @@ function App() {
     const b = bundledEntry(id === "mni" ? "mni-t1-2" : id);
     if (!b) return undefined;
     const e = addDataset(await loadBundledEntry(b));
-    setNormTemplateId(e.id);
+    if (select) setNormTemplateId(e.id);
     return e;
   }
 
@@ -1318,8 +1327,7 @@ function App() {
       const coarse = tpl0.components?.length ? { volume: T0.dataset.current, mask: tpl0.mask } : coarseTemplate(T0.dataset.current, tpl0.mask);
       const T: Entry = coarse.volume === T0.dataset.current ? T0 : { ...T0, dataset: { ...T0.dataset, current: coarse.volume, template: { ...tpl0, mask: coarse.mask } } };
       const mask = normUseMask ? (T.dataset.template?.mask ?? undefined) : undefined;
-      // CT: limit to the HU range of tissue and bone (metal/contrast outliers would dominate the matching).
-      const subject = subjectKind === "CT" ? { ...S, dataset: { ...S.dataset, current: S.dataset.current.withData(Float32Array.from(S.dataset.current.data, (v) => Math.min(2000, Math.max(-1000, v)))) } } : S;
+      const subject = subjectKind === "CT" ? clampCt(S) : S;
       let n = await estimateNormalization(T, subject, { nonlinear, cost: normCost, mask, regularization: normRegularization });
       let outTemplate = T0;
       if (normOutput === "1mm") {
@@ -1896,7 +1904,7 @@ function App() {
     return { result, datasetLabel: target.dataset.derivedFrom?.name ?? target.dataset.displayName, pipeline, warnings };
   }
 
-  async function runCentiloidPipeline(petId: string, t1Id: string | null, calibration: CentiloidCalibration, renormalize = false) {
+  async function runCentiloidPipeline(petId: string, t1Id: string | null, calibration: CentiloidCalibration, renormalize = false, ctTemplateId?: string) {
     const pet = byId(petId);
     const t1 = t1Id ? byId(t1Id) : null;
     if (!pet || centiloidRunning) return;
@@ -1914,6 +1922,7 @@ function App() {
                 ? tx("GAAIN-kalibrierte Gleichung: gilt für die affine Recon-Studio-Normalisierung (T1 → MNI); dieser Datensatz wurde nichtlinear oder mit einer importierten Verformung normalisiert – besser die Standardgleichung wählen oder neu normalisieren.")
                 : tx("GAAIN-kalibrierte Gleichung: gilt nur, wenn der Datensatz mit der affinen Recon-Studio-Normalisierung (T1 → MNI) erstellt wurde – sonst die Standardgleichung wählen.")]
             : [];
+        if (target.dataset.derivedFrom?.via === "CT") warnings.push(CT_PIPELINE_WARNING());
         setCentiloidOutcome(evaluateCentiloid(target, calibration, tx("vorhandener MNI-Datensatz (ohne erneute Normalisierung)"), warnings));
       } catch (err) {
         setCentiloidError(err instanceof Error ? err.message : String(err));
@@ -1930,7 +1939,36 @@ function App() {
       let n: Normalization;
       let template: Entry;
       let pipeline: string;
-      if (t1) {
+      const isCt = !!t1 && ctEntries.some((e) => e.id === t1.id);
+      if (t1 && isCt) {
+        const tpl = await resolveTemplate(ctTemplateId ?? `bundled:${defaultTemplateId({ kind: "CT", modality: "CT" })}`, false);
+        if (!tpl) throw new Error(tx("Keine CT-Vorlage."));
+        template = tpl;
+        const frame = pet.dataset.current.geometry.frameOfReferenceUid;
+        if (frame && frame === t1.dataset.current.geometry.frameOfReferenceUid) {
+          // Same PET/CT acquisition: hardware registration (and any manual correction in the app) is kept.
+          setCentiloidStatus(tx("1/4 PET und CT aus derselben Aufnahme – keine Registrierung nötig"));
+        } else {
+          setCentiloidStatus(tx("1/4 PET → CT coregistrieren …"));
+          const run = runCoregistration(t1.dataset.current, pet.dataset.current, {
+            dof: 6,
+            cost: "nmi",
+            levels: [8, 4, 2],
+            coarseSearch: true,
+            initial: multiply4(invert4(t1.matrix), pet.matrix),
+          });
+          normRun.current = run;
+          const reg = await run.promise;
+          const petMatrix = multiply4(t1.matrix, reg.matrix);
+          updateEntry(pet.id, { matrix: petMatrix });
+          overrides.set(pet.id, petMatrix);
+        }
+        // Affine, as in the validated MRI pipeline; same CT preprocessing and cost as in "Standardraum".
+        setCentiloidStatus(tx("2/4 CT → MNI (affin, CT-Vorlage) …"));
+        n = await estimateNormalization(template, clampCt(t1), { nonlinear: false, cost: "ncc", mask: template.dataset.template?.mask ?? undefined, regularization: normRegularization });
+        pipeline = tx("CT-Pipeline (affin, nicht validiert)");
+        warnings.push(CT_PIPELINE_WARNING());
+      } else if (t1) {
         template = templateEntries.find((e) => e.dataset.template?.kind === "T1") ?? (setCentiloidStatus(tx("MNI-Vorlage wird geladen …")), addDataset(await loadBundledMni()));
         setCentiloidStatus("1/4 PET → T1 coregistrieren …");
         // Coarse search always: PET and MRI often come from different sessions/scanners, and the Frame of
@@ -2555,7 +2593,7 @@ function App() {
           ...(e.dataset.kindLabel ? { kindLabel: e.dataset.kindLabel } : {}),
           ...(e.dataset.valueUnit ? { valueUnit: e.dataset.valueUnit } : {}),
           ...(dynamic ? { dynamic } : {}),
-          derivedFrom: { name: e.dataset.displayName, source: unitSource(e.dataset), space: n.templateName, sourceId: e.id, normalization: n.kind },
+          derivedFrom: { name: e.dataset.displayName, source: unitSource(e.dataset), space: n.templateName, sourceId: e.id, normalization: n.kind, ...(ctEntries.some((c) => c.id === n.subjectId) ? { via: "CT" as const } : {}) },
         };
         created.push({ id: `ds${nextEntryId++}`, dataset: derived, display: { ...e.display, opacity: 1, visible: true }, matrix: IDENTITY_MAT4, tag: e.tag, labelFilter: e.labelFilter });
       }
@@ -3341,12 +3379,17 @@ function App() {
             return { id: e.id, label: entryLabel(e), source: src.kind, copyLabel: copy ? entryLabel(copy) : undefined };
           })}
         defaultPetId={subjectCandidates.find((e) => datasetModality(e.dataset) === "PT")?.id ?? null}
-        t1s={subjectCandidates.map((e) => ({ id: e.id, label: entryLabel(e) }))}
-        defaultT1Id={subjectCandidates.find((e) => datasetModality(e.dataset) === "MR")?.id ?? null}
+        anatomies={[
+          ...subjectCandidates.filter((e) => isAnatomical(unitSource(e.dataset)) && !ctEntries.some((c) => c.id === e.id)).map((e) => ({ id: e.id, label: entryLabel(e), kind: "MR" as const })),
+          ...ctEntries.map((e) => ({ id: e.id, label: entryLabel(e), kind: "CT" as const, frame: e.dataset.current.geometry.frameOfReferenceUid })),
+        ]}
+        petFrame={(id) => byId(id)?.dataset.current.geometry.frameOfReferenceUid}
+        ctTemplates={templateOptionsFor("CT")}
+        defaultCtTemplateId={((id) => templateEntries.find((e) => e.dataset.template?.name === bundledEntry(id)?.name)?.id ?? `bundled:${id}`)(defaultTemplateId({ kind: "CT", modality: "CT" }))}
         petTemplateLabel={templateEntries.find((e) => e.dataset.template?.kind === "PET")?.dataset.template?.name ?? null}
         running={centiloidRunning}
         status={centiloidStatus ? `${centiloidStatus}${normProgress && centiloidRunning ? ` (${normProgress.stage} · ${normProgress.detail})` : ""}` : null}
-        onRun={(p, t, c, renormalize) => void runCentiloidPipeline(p, t, c, renormalize)}
+        onRun={(p, t, c, renormalize, ctTpl) => void runCentiloidPipeline(p, t, c, renormalize, ctTpl ?? undefined)}
         onCancel={() => {
           centiloidCancelled.current = true;
           normRun.current?.cancel();
