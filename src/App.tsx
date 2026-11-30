@@ -29,6 +29,7 @@ import { DEFAULT_WARP } from "./normalization/warp";
 import { buildDeformationField, fieldCoverage, parseDeformationField } from "./normalization/yfield";
 import { DeformationFieldCard } from "./ui/DeformationFieldCard";
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
+import { centiloidSource, inStandardSpace } from "./centiloid/source";
 import { TagInput } from "./ui/TagInput";
 import { LabelList } from "./ui/LabelList";
 import { filteredLabels, labelStats, majorityLabels, subVoxelOffsets } from "./atlas/labelStats";
@@ -1895,32 +1896,30 @@ function App() {
     return { result, datasetLabel: target.dataset.derivedFrom?.name ?? target.dataset.displayName, pipeline, warnings };
   }
 
-  function evaluateExisting(targetId: string, calibration: CentiloidCalibration) {
-    const e = byId(targetId);
-    if (!e) return;
-    setCentiloidError(null);
-    try {
-      setCentiloidOutcome(
-        evaluateCentiloid(
-          e,
-          calibration,
-          tx("vorhandener Datensatz im MNI-Raum"),
-          calibration.pipeline === "recon" ? [tx("GAAIN-kalibrierte Gleichung: gilt nur, wenn der Datensatz mit der affinen Recon-Studio-Normalisierung (T1 → MNI) erstellt wurde – sonst die Standardgleichung wählen.")] : [],
-        ),
-      );
-    } catch (err) {
-      setCentiloidError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  /**
-   * Full pipeline. With T1: PET → T1 rigid (NMI), T1 → MNI T1 template (affine + nonlinear, brain mask),
-   * PET through both into MNI. Without T1: PET → PET template directly. Then VOI evaluation.
-   */
-  async function runCentiloidPipeline(petId: string, t1Id: string | null, calibration: CentiloidCalibration) {
+  async function runCentiloidPipeline(petId: string, t1Id: string | null, calibration: CentiloidCalibration, renormalize = false) {
     const pet = byId(petId);
     const t1 = t1Id ? byId(t1Id) : null;
     if (!pet || centiloidRunning) return;
+    // Already in MNI space (the PET itself, or a copy transferred via "Standardraum"): evaluate without normalizing again.
+    const source = centiloidSource(entries, petId);
+    if (source.kind === "standard" || (source.kind === "copy" && !renormalize)) {
+      const target = byId(source.entryId);
+      if (!target) return;
+      setCentiloidError(null);
+      try {
+        const kind = target.dataset.derivedFrom?.normalization;
+        const warnings =
+          calibration.pipeline === "recon" && kind !== "affine"
+            ? [kind === "nonlinear" || kind === "imported"
+                ? tx("GAAIN-kalibrierte Gleichung: gilt für die affine Recon-Studio-Normalisierung (T1 → MNI); dieser Datensatz wurde nichtlinear oder mit einer importierten Verformung normalisiert – besser die Standardgleichung wählen oder neu normalisieren.")
+                : tx("GAAIN-kalibrierte Gleichung: gilt nur, wenn der Datensatz mit der affinen Recon-Studio-Normalisierung (T1 → MNI) erstellt wurde – sonst die Standardgleichung wählen.")]
+            : [];
+        setCentiloidOutcome(evaluateCentiloid(target, calibration, tx("vorhandener MNI-Datensatz (ohne erneute Normalisierung)"), warnings));
+      } catch (err) {
+        setCentiloidError(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
     centiloidCancelled.current = false;
     setCentiloidRunning(true);
     setCentiloidError(null);
@@ -2556,7 +2555,7 @@ function App() {
           ...(e.dataset.kindLabel ? { kindLabel: e.dataset.kindLabel } : {}),
           ...(e.dataset.valueUnit ? { valueUnit: e.dataset.valueUnit } : {}),
           ...(dynamic ? { dynamic } : {}),
-          derivedFrom: { name: e.dataset.displayName, source: unitSource(e.dataset), space: n.templateName, sourceId: e.id },
+          derivedFrom: { name: e.dataset.displayName, source: unitSource(e.dataset), space: n.templateName, sourceId: e.id, normalization: n.kind },
         };
         created.push({ id: `ds${nextEntryId++}`, dataset: derived, display: { ...e.display, opacity: 1, visible: true }, matrix: IDENTITY_MAT4, tag: e.tag, labelFilter: e.labelFilter });
       }
@@ -3334,19 +3333,20 @@ function App() {
         }
         onLoadVois={(f) => void loadCentiloidVois(f)}
         onShowVois={showCentiloidVois}
-        pets={subjectCandidates.filter((e) => !isAnatomical(unitSource(e.dataset))).map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        pets={[...subjectCandidates, ...entries.filter((e) => inStandardSpace(e) && !e.dataset.atlas && !e.dataset.template)]
+          .filter((e) => !isAnatomical(unitSource(e.dataset)))
+          .map((e) => {
+            const src = centiloidSource(entries, e.id);
+            const copy = src.kind === "copy" ? byId(src.entryId) : undefined;
+            return { id: e.id, label: entryLabel(e), source: src.kind, copyLabel: copy ? entryLabel(copy) : undefined };
+          })}
         defaultPetId={subjectCandidates.find((e) => datasetModality(e.dataset) === "PT")?.id ?? null}
         t1s={subjectCandidates.map((e) => ({ id: e.id, label: entryLabel(e) }))}
         defaultT1Id={subjectCandidates.find((e) => datasetModality(e.dataset) === "MR")?.id ?? null}
         petTemplateLabel={templateEntries.find((e) => e.dataset.template?.kind === "PET")?.dataset.template?.name ?? null}
-        standardTargets={entries
-          .filter((e) => e.dataset.derivedFrom && !e.dataset.derivedFrom.label && !isAnatomical(unitSource(e.dataset)))
-          .map((e) => ({ id: e.id, label: entryLabel(e) }))}
-        defaultStandardId={entries.findLast((e) => e.dataset.derivedFrom && !e.dataset.derivedFrom.label && !isAnatomical(unitSource(e.dataset)))?.id ?? null}
         running={centiloidRunning}
         status={centiloidStatus ? `${centiloidStatus}${normProgress && centiloidRunning ? ` (${normProgress.stage} · ${normProgress.detail})` : ""}` : null}
-        onRun={(p, t, c) => void runCentiloidPipeline(p, t, c)}
-        onEvaluate={evaluateExisting}
+        onRun={(p, t, c, renormalize) => void runCentiloidPipeline(p, t, c, renormalize)}
         onCancel={() => {
           centiloidCancelled.current = true;
           normRun.current?.cancel();

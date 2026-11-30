@@ -229,7 +229,6 @@ export const app: Record<string, string> = {
   "manuell: Region Growing ab Fadenkreuz, {v} % des Läsionsmaximums": "manual: region growing from the crosshair, {v} % of the lesion maximum",
   "nächster Nachbar": "nearest neighbour",
   "rigide": "rigid",
-  "vorhandener Datensatz im MNI-Raum": "existing dataset in MNI space",
   "wartet": "waiting",
   "wird geladen": "loading",
   "z. B. aus SPM oder CAT12.": "e.g. from SPM or CAT12.",
@@ -267,4 +266,6 @@ export const app: Record<string, string> = {
   "◐ Ergebnis prüfen": "◐ check result",
   "✎ manuell/Landmarken": "✎ manual/landmarks",
   "✓ registriert": "✓ registered",
+  "GAAIN-kalibrierte Gleichung: gilt für die affine Recon-Studio-Normalisierung (T1 → MNI); dieser Datensatz wurde nichtlinear oder mit einer importierten Verformung normalisiert – besser die Standardgleichung wählen oder neu normalisieren.": "GAAIN-calibrated equation: applies to the affine Recon Studio normalization (T1 → MNI); this dataset was normalized nonlinearly or with an imported deformation – better choose the standard equation or normalize again.",
+  "vorhandener MNI-Datensatz (ohne erneute Normalisierung)": "existing MNI dataset (no new normalization)",
 };

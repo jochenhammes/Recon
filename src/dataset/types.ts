@@ -106,6 +106,8 @@ export interface LoadedDataset {
     label?: string;
     /** Entry id of the patient-space dataset this was transferred from (a new transfer replaces older copies). */
     sourceId?: string;
+    /** Normalization used for the transfer (the GAAIN-calibrated Centiloid equation applies to "affine"). */
+    normalization?: "affine" | "nonlinear" | "imported";
   };
   source: VolumeSource;
   displayName: string;

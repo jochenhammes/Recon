@@ -5,6 +5,7 @@ import { InfoText } from "./Info";
 import { CALIBRATIONS, type CentiloidCalibration, type CentiloidResult } from "../centiloid/centiloid";
 import { VOI_LABELS, VOI_NAMES, type VoiName } from "../centiloid/vois";
 import type { Option } from "./NormalizationPanel";
+import type { CentiloidSource } from "../centiloid/source";
 
 import { t } from "../i18n";
 export interface CentiloidOutcome {
@@ -19,19 +20,17 @@ export interface CentiloidPanelProps {
   voisLoaded: string | null;
   onLoadVois: (files: File[]) => void;
   onShowVois: () => void;
-  pets: Option[];
+  /** PET datasets; `source` says whether they (or a copy) are already in MNI space (src/centiloid/source.ts). */
+  pets: (Option & { source: CentiloidSource["kind"]; copyLabel?: string })[];
   defaultPetId: string | null;
   t1s: Option[];
   defaultT1Id: string | null;
   /** Whether a PET template for the PET-only pipeline is loaded. */
   petTemplateLabel: string | null;
-  /** Datasets already in standard space. */
-  standardTargets: Option[];
-  defaultStandardId: string | null;
   running: boolean;
   status: string | null;
-  onRun: (petId: string, t1Id: string | null, calibration: CentiloidCalibration) => void;
-  onEvaluate: (targetId: string, calibration: CentiloidCalibration) => void;
+  /** `renormalize`: run the full pipeline although an MNI copy of the PET exists. */
+  onRun: (petId: string, t1Id: string | null, calibration: CentiloidCalibration, renormalize: boolean) => void;
   onCancel: () => void;
   outcome: CentiloidOutcome | null;
   error: string | null;
@@ -46,7 +45,7 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
   const [custom, setCustom] = useState({ slope: "153.4", intercept: "-154.9", reference: "WhlCbl" as VoiName });
   const [petId, setPetId] = useState<string | null>(null);
   const [t1Id, setT1Id] = useState<string | null | undefined>(undefined);
-  const [stdId, setStdId] = useState<string | null>(null);
+  const [renormalize, setRenormalize] = useState(false);
 
   const calibration: CentiloidCalibration =
     calId === "custom"
@@ -64,8 +63,9 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
   const calOk = Number.isFinite(calibration.slope) && Number.isFinite(calibration.intercept);
   const pet = props.pets.find((p) => p.id === petId) ?? props.pets.find((p) => p.id === props.defaultPetId) ?? props.pets[0] ?? null;
   const t1 = t1Id === null ? null : (props.t1s.find((p) => p.id === t1Id) ?? props.t1s.find((p) => p.id === props.defaultT1Id) ?? props.t1s[0] ?? null);
-  const std = props.standardTargets.find((p) => p.id === stdId) ?? props.standardTargets.find((p) => p.id === props.defaultStandardId) ?? props.standardTargets[0] ?? null;
-  const canRun = !!props.voisLoaded && !!pet && calOk && (!!t1 || !!props.petTemplateLabel) && !props.running;
+  // Already in MNI space (the PET itself or a transferred copy): evaluate without a new normalization.
+  const direct = pet?.source === "standard" || (pet?.source === "copy" && !renormalize);
+  const canRun = !!props.voisLoaded && !!pet && calOk && (direct || !!t1 || !!props.petTemplateLabel) && !props.running;
   const o = props.outcome;
 
   return (
@@ -165,27 +165,46 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
           ))}
         </select>
       </label>
-      <label className="field">
-        T1-MRT
-        <select value={t1?.id ?? ""} disabled={props.running} onChange={(e) => setT1Id(e.target.value || null)}>
-          {props.t1s.map((p) => (
-            <option key={p.id} value={p.id}>
-              {t(p.label)}
-            </option>
-          ))}
-          <option value="">{t("ohne MRT (PET-only{suffix})", { suffix: props.petTemplateLabel ? `: ${props.petTemplateLabel}` : t(" – PET-Vorlage nötig") })}</option>
-        </select>
-      </label>
-      <p className="tool-hint">
-        {t1
-          ? t("PET → T1 rigide (NMI), T1 → MNI affin, PET über beide Schritte in den MNI-Raum, dann VOI-Auswertung – an GAAIN-Referenzdaten kalibriert.")
-          : props.petTemplateLabel
-            ? t("PET direkt affin + nichtlinear auf die PET-Vorlage, dann VOI-Auswertung (nicht an GAAIN validiert).")
-            : t("Für PET-only zuerst eine Florbetaben-Vorlage laden (Panel „Daten“ → Vorlagen & Atlanten → Eigene PET-Vorlage).")}
-      </p>
+      {pet?.source === "copy" && (
+        <>
+          <p className="tool-hint">{t("Für dieses PET gibt es bereits eine Kopie im MNI-Raum: {v}", { v: pet.copyLabel ?? "" })}</p>
+          <label className="checkbox-field">
+            <input type="checkbox" checked={renormalize} disabled={props.running} onChange={(e) => setRenormalize(e.target.checked)} />
+            {t("Neu normalisieren (vorhandene MNI-Kopie nicht verwenden)")}
+          </label>
+        </>
+      )}
+      {direct ? (
+        <p className="tool-hint">
+          {pet?.source === "standard"
+            ? t("Der Datensatz liegt bereits im MNI-Raum – keine erneute Normalisierung; die VOIs werden direkt ausgewertet.")
+            : t("Die vorhandene MNI-Kopie wird ohne erneute Normalisierung ausgewertet.")}
+        </p>
+      ) : (
+        <>
+        <label className="field">
+          T1-MRT
+          <select value={t1?.id ?? ""} disabled={props.running} onChange={(e) => setT1Id(e.target.value || null)}>
+            {props.t1s.map((p) => (
+              <option key={p.id} value={p.id}>
+                {t(p.label)}
+              </option>
+            ))}
+            <option value="">{t("ohne MRT (PET-only{suffix})", { suffix: props.petTemplateLabel ? `: ${props.petTemplateLabel}` : t(" – PET-Vorlage nötig") })}</option>
+          </select>
+        </label>
+        <p className="tool-hint">
+          {t1
+            ? t("PET → T1 rigide (NMI), T1 → MNI affin, PET über beide Schritte in den MNI-Raum, dann VOI-Auswertung – an GAAIN-Referenzdaten kalibriert.")
+            : props.petTemplateLabel
+              ? t("PET direkt affin + nichtlinear auf die PET-Vorlage, dann VOI-Auswertung (nicht an GAAIN validiert).")
+              : t("Für PET-only zuerst eine Florbetaben-Vorlage laden (Panel „Daten“ → Vorlagen & Atlanten → Eigene PET-Vorlage).")}
+        </p>
+        </>
+      )}
       {!props.running ? (
-        <button className="primary-btn" disabled={!canRun} onClick={() => pet && props.onRun(pet.id, t1?.id ?? null, calibration)}>
-          {t("Centiloid bestimmen")}
+        <button className="primary-btn" disabled={!canRun} onClick={() => pet && props.onRun(pet.id, t1?.id ?? null, calibration, renormalize)}>
+          {direct ? t("Centiloid auswerten") : t("Centiloid bestimmen")}
         </button>
       ) : (
         <button className="secondary-btn" onClick={props.onCancel}>
@@ -193,25 +212,6 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
         </button>
       )}
       {props.status && <p className="tool-hint">{props.status}</p>}
-
-      {props.standardTargets.length > 0 && (
-        <>
-          <h4 className="subheading">{t("Vorhandenen Datensatz im MNI-Raum auswerten")}</h4>
-          <label className="field">
-            {t("Datensatz")}
-            <select value={std?.id ?? ""} disabled={props.running} onChange={(e) => setStdId(e.target.value)}>
-              {props.standardTargets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {t(p.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="secondary-btn" disabled={!props.voisLoaded || !std || !calOk || props.running} onClick={() => std && props.onEvaluate(std.id, calibration)}>
-            {t("Auswerten")}
-          </button>
-        </>
-      )}
 
       {props.error && <div className="error-banner">{props.error}</div>}
 

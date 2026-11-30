@@ -417,8 +417,13 @@ Bereich **SUVR & Centiloid** (Leiste: *SUVR & Centiloid*), Karte **Centiloid**.
    - Die typische Abweichung von der Standardmethode beträgt ca. 4–5 CL (PiB) bzw. 6 CL (Florbetaben).
    - Details: `src/centiloid/README-calibration.md`.
    Ohne MRT: *ohne MRT (PET-only)* – dazu vorher eine PET-Vorlage laden; diese Variante ist nicht validiert.
-4. Oder **Vorhandenen Datensatz im MNI-Raum auswerten**: Datensatz wählen → *Auswerten*. Die GAAIN-kalibrierte
-   Gleichung gilt nur für Datensätze aus der affinen Normalisierung der App.
+4. **Daten schon im MNI-Raum** (z. B. vorher im Bereich *Standardraum* normalisiert, auch mit nachgebesserter
+   Normalisierung, und übertragen): Dann wird nicht erneut normalisiert, der Button heißt *Centiloid auswerten*.
+   - Ein PET im MNI-Raum (in der Liste mit „· MNI“) wird direkt ausgewertet.
+   - Ein PET im Patientenraum, von dem es schon eine MNI-Kopie gibt: Die Karte nennt die Kopie und wertet sie aus.
+     *Neu normalisieren* erzwingt stattdessen die volle Pipeline.
+   - Die GAAIN-kalibrierte Gleichung gilt für die affine Normalisierung der App; war die Normalisierung nichtlinear
+     oder importiert, erscheint eine Warnung.
 5. Ergebnis: Centiloid-Wert, VOI-Tabelle (Volumen, Mittel, SUVR), Warnungen (z. B. Aufnahmezeitfenster, Tracer).
 
 ---
