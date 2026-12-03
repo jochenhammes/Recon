@@ -34,6 +34,11 @@ import { TagInput } from "./ui/TagInput";
 import { LabelList } from "./ui/LabelList";
 import { filteredLabels, labelStats, majorityLabels, subVoxelOffsets } from "./atlas/labelStats";
 import { TumorPanel, type TumorIndication, type TumorMode } from "./ui/TumorPanel";
+import { FollowupCard, type PendingLesion } from "./ui/FollowupCard";
+import { type FollowupTimepoint, trackLesions } from "./tumor/followup";
+import { buildFollowupReport, followupCsv, followupHtml } from "./tumor/followupReport";
+import { type LiverRef, percist, sulFactor } from "./tumor/percist";
+import { ReportOverlay } from "./dosimetry/ReportOverlay";
 import { CtSegCard } from "./ui/CtSegCard";
 import { type SegBenchmarkResult, SegBenchmarkCard } from "./ui/SegBenchmarkCard";
 import { compareLabelMaps } from "./segmentation/metrics";
@@ -117,6 +122,7 @@ import {
   type Mat4,
   applyMat4,
   invert4,
+  isIdentityMat4,
   isRigid,
   type TransformFile,
   matrixFromParams,
@@ -321,6 +327,20 @@ function App() {
   const [tumorOrganId, setTumorOrganId] = useState<string | null | undefined>(undefined);
   const [tumorAutoExclude, setTumorAutoExclude] = useState(true);
   const [liverRef, setLiverRef] = useState<{ entryId: string; mean: number; sd: number; ml: number } | null>(null);
+  /** Method of the last tumor segmentation (the follow-up segments later time points the same way). */
+  const [tumorRun, setTumorRun] = useState<{ method: ThresholdMethod; minVolumeMl: number } | null>(null);
+  /** Lesion follow-up: segmentations of the later time points (baseline = `tumor`), liver references, settings. */
+  const [followup, setFollowup] = useState<{
+    ids: string[];
+    maxMm: number;
+    segs: Record<string, { labels: Int32Array; lesions: Lesion[]; description: string }>;
+    liver: Record<string, LiverRef | null>;
+    version: number;
+  } | null>(null);
+  const [followupBusy, setFollowupBusy] = useState(false);
+  const [followupStatus, setFollowupStatus] = useState<string | null>(null);
+  const [followupError, setFollowupError] = useState<string | null>(null);
+  const [followupReportView, setFollowupReportView] = useState<string | null>(null);
   const tumorStroke = useRef<{ id: number; time: number } | null>(null);
   const tumorScratch = useRef<Uint8Array | null>(null);
   const tumorStatsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -637,6 +657,7 @@ function App() {
     }
     if (id === active?.id) setActiveId(rest[0]?.id ?? null);
     if (voi?.entryId === id) setVoi(null);
+    if (followup?.ids.includes(id)) setFollowup(null);
     if (tumor && (tumor.datasetId === id || tumor.entryId === id)) {
       setTumor(null);
       if (tumor.entryId === id && tumor.datasetId) {
@@ -676,6 +697,8 @@ function App() {
       tumorIndication,
       tumorTargetId,
       liverRef,
+      tumorRun,
+      followup,
       dosimetry,
       mipChoice,
     };
@@ -747,6 +770,8 @@ function App() {
       setTumorIndication(st.tumorIndication ?? "lymphoma");
       setTumorTargetId(st.tumorTargetId ?? null);
       setLiverRef(st.liverRef ?? null);
+      setTumorRun(st.tumorRun ?? null);
+      setFollowup(st.followup ?? null);
       setDosimetry({ ...emptySetup(), ...(st.dosimetry ?? {}) });
       setMipChoice(st.mipChoice ?? { id: null, lut: null });
       setVoi(null);
@@ -1534,6 +1559,7 @@ function App() {
         }
       }
       setTumor({ entryId: e.id, labels: r.labels, lesions, description, version: 0, datasetId: tumor?.entryId === e.id ? tumor.datasetId : undefined });
+      setTumorRun({ method, minVolumeMl });
       setTumorMode("pick");
     } catch (err) {
       setTumorError(err instanceof Error ? err.message : String(err));
@@ -1563,6 +1589,188 @@ function App() {
     const mean = s / n;
     const [sx, sy, sz] = e.dataset.current.geometry.spacing;
     setLiverRef({ entryId: e.id, mean, sd: Math.sqrt(Math.max(0, ss / n - mean * mean)), ml: (n * sx * sy * sz) / 1000 });
+  }
+
+  // ── Lesion follow-up (2–4 time points) ──
+  const tlgLabel = tumorIndication === "psma" ? "TL-PSMA" : "TLG";
+  const suvFactorOf = (e: Entry) => {
+    const s = suvById.get(e.id);
+    return s?.ok ? s.info.factor : 1;
+  };
+
+  /** Organ map of a PET: the one of the same acquisition (FrameOfReference), else the map of the tumor card (via registration). */
+  function organEntryFor(pet: Entry): Entry | undefined {
+    const fo = pet.dataset.current.geometry.frameOfReferenceUid;
+    const own = fo ? organEntries.find((o) => o.dataset.atlas && o.dataset.current.geometry.frameOfReferenceUid === fo && /^CT[- ]organ/i.test(o.dataset.displayName)) : undefined;
+    return own ?? organEntry;
+  }
+
+  /** Liver reference on a PET (3 cm sphere in the right lobe of the CT liver mask), in SUV; null without liver mask. */
+  function liverRefFor(pet: Entry, organs: Entry | undefined, factor: number): LiverRef | null {
+    const atlas = organs?.dataset.atlas;
+    if (!organs || !atlas) return null;
+    const liverId = [...atlas.labels].find(([, n]) => canonicalName(n) === "liver")?.[0];
+    if (liverId === undefined) return null;
+    const c = autoLiverCenter(organs.dataset.current, liverId, 15);
+    if (!c) return null;
+    const v = pet.dataset.current;
+    const mask = voiMask(v, { kind: "sphere", center: applyMat4(invert4(pet.matrix), applyMat4(organs.matrix, c)), radius: 15 });
+    let n = 0, sum = 0, ss = 0;
+    for (let i = 0; i < mask.length; i++)
+      if (mask[i] && Number.isFinite(v.data[i])) {
+        const x = v.data[i] * factor;
+        n++;
+        sum += x;
+        ss += x * x;
+      }
+    if (!n) return null;
+    const mean = sum / n;
+    return { mean, sd: Math.sqrt(Math.max(0, ss / n - mean * mean)) };
+  }
+
+  /** Weight, height and sex from the DICOM header (for SUL). */
+  function bodyOf(e: Entry): { weightKg?: number; heightM?: number; sex?: string } {
+    const src = unitSource(e.dataset);
+    if (src.kind !== "dicom") return {};
+    const ds = src.files[0].dataSet;
+    const num = (tag: string) => {
+      const v = parseFloat(ds.string(tag) ?? "");
+      return Number.isFinite(v) ? v : undefined;
+    };
+    return { weightKg: num("x00101030"), heightM: num("x00101020"), sex: ds.string("x00100040") ?? undefined };
+  }
+
+  /** Segments the follow-up time points like the baseline (method of the tumor card) and stores them; tracking is derived. */
+  async function runFollowup(ids: string[], maxMm: number) {
+    if (followupBusy) return;
+    const baseE = byId(ids[0]);
+    if (!baseE || !tumor || tumor.entryId !== baseE.id) {
+      setFollowupError(tx("Die Basis muss das PET der Karte „Tumorlast“ sein – dort segmentieren und die Läsionen bestätigen."));
+      return;
+    }
+    if (!tumorRun) {
+      setFollowupError(tx("Methode der Basis unbekannt – die Segmentierung in der Karte „Tumorlast“ bitte erneut ausführen."));
+      return;
+    }
+    setFollowupBusy(true);
+    setFollowupError(null);
+    const notes: string[] = [];
+    try {
+      const segs: Record<string, { labels: Int32Array; lesions: Lesion[]; description: string }> = {};
+      const liver: Record<string, LiverRef | null> = { [baseE.id]: liverRefFor(baseE, organEntryFor(baseE), suvFactorOf(baseE)) };
+      for (const [k, id] of ids.slice(1).entries()) {
+        const e = byId(id);
+        if (!e) continue;
+        setFollowupStatus(tx("T{n}: Läsionen segmentieren …", { n: k + 2 }));
+        const factor = suvFactorOf(e);
+        const organs = organEntryFor(e);
+        const lr = liverRefFor(e, organs, factor);
+        liver[id] = lr;
+        let method = tumorRun.method;
+        if (method.kind === "liver") {
+          if (lr) method = { ...method, liverMean: lr.mean, liverSd: lr.sd };
+          else notes.push(tx("T{n}: keine Leber-Referenz – Schwelle der Basis verwendet.", { n: k + 2 }));
+        }
+        const r = await runTumorSegmentation(e.dataset.current, { method, suvFactor: factor, minVolumeMl: tumorRun.minVolumeMl });
+        let lesions = r.lesions;
+        const atlas = organs?.dataset.atlas;
+        if (organs && atlas) {
+          const o = organLabelsFor(e, organs);
+          if (o) lesions = annotateLesions(lesions, r.labels, o, atlas.labels, new Set(tumorAutoExclude ? EXCLUSION_PRESETS[tumorIndication] : []));
+        } else notes.push(tx("T{n}: keine Organkarte – keine Organzuordnung.", { n: k + 2 }));
+        segs[id] = { labels: r.labels, lesions, description: r.description };
+      }
+      setFollowup({ ids, maxMm, segs, liver, version: 0 });
+      setFollowupStatus(notes.length ? notes.join(" ") : null);
+    } catch (err) {
+      setFollowupStatus(null);
+      setFollowupError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFollowupBusy(false);
+    }
+  }
+
+  const followupReport = useMemo(() => {
+    if (!followup || !tumor || tumor.entryId !== followup.ids[0]) return null;
+    const tps: FollowupTimepoint[] = [];
+    for (const id of followup.ids) {
+      const e = byId(id);
+      const s = id === tumor.entryId ? tumor : followup.segs[id];
+      if (!e || !s) return null;
+      tps.push({ entryId: id, label: entryLabel(e), volume: e.dataset.current, matrix: e.matrix, suvFactor: suvFactorOf(e), labels: s.labels, lesions: s.lesions });
+    }
+    const tracks = trackLesions(tps, followup.maxMm);
+    const report = buildFollowupReport(tracks, {
+      timepoints: followup.ids.map((id) => {
+        const a = acquisitionTime(byId(id)!.dataset);
+        return { label: entryLabel(byId(id)!), date: a ? formatAcquisitionTime(a, true) : undefined };
+      }),
+      method: tumor.description,
+      maxMm: followup.maxMm,
+      tlgLabel,
+      patientId: sanitizePatientId(patientId) || undefined,
+      percist: [],
+    });
+    // PERCIST-like category: SULpeak if weight, height and sex are known at all time points, else SUVpeak.
+    const sul = followup.ids.map((id) => sulFactor(bodyOf(byId(id)!)));
+    const useSul = sul.every((x) => x !== null);
+    const scale = (k: number) => (useSul ? sul[k]! : 1);
+    const liver = (k: number) => {
+      const l = followup.liver[followup.ids[k]];
+      return l ? { mean: l.mean * scale(k), sd: l.sd * scale(k) } : undefined;
+    };
+    report.percist = report.all.map((s, k) => {
+      if (k === 0) return null;
+      const baseline = report.all[0].hottestSuvPeak * scale(0), now = s.hottestSuvPeak * scale(k);
+      return {
+        result: percist({ baseline, followup: now, followupLesions: s.lesions, newConfirmed: s.newConfirmed, liverBaseline: liver(0), liverFollowup: liver(k) }),
+        baseline,
+        followup: now,
+        unit: useSul ? "SUL" : "SUV",
+      };
+    });
+    return report;
+  }, [followup, tumor, entries, suvById, tlgLabel, patientId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const followupPending: PendingLesion[] = followupReport && followup
+    ? followupReport.tracks
+        .filter((x) => x.unconfirmed)
+        .map((x) => {
+          const v = x.values[x.start]!;
+          return {
+            key: x.key,
+            tp: x.start,
+            entryId: followup.ids[x.start],
+            lesionId: v.lesionId!,
+            label: `T${x.start + 1} · ${x.organ ? x.organ.replace(/_/g, " ") : "–"} · ${v.volumeMl.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ml · SUVmax ${v.suvMax.toLocaleString("de-DE", { maximumFractionDigits: 1 })}`,
+          };
+        })
+    : [];
+
+  function reviewFollowupLesion(p: PendingLesion, include: boolean) {
+    setFollowup((f) => {
+      const s = f?.segs[p.entryId];
+      if (!f || !s) return f;
+      const lesions = s.lesions.map((l) => (l.id === p.lesionId ? { ...l, reviewed: true, included: include } : l));
+      return { ...f, segs: { ...f.segs, [p.entryId]: { ...s, lesions } }, version: f.version + 1 };
+    });
+  }
+
+  /** Crosshair to a lesion of the follow-up at time point `tp`. */
+  function gotoFollowup(key: string, tp: number) {
+    const x = followupReport?.tracks.find((t) => t.key === key);
+    const id = followup?.ids[tp];
+    const v = x?.values[tp];
+    const e = id ? byId(id) : undefined;
+    if (!x || !v?.lesionId || !id || !e || !tumor || !followup) return;
+    const s = id === tumor.entryId ? tumor : followup.segs[id];
+    const l = s?.lesions.find((q: Lesion) => q.id === v.lesionId);
+    if (l) setCursor(applyMat4(e.matrix, l.centroid));
+  }
+
+  function exportFollowupCsv() {
+    if (!followupReport) return;
+    downloadBytes(new TextEncoder().encode("\ufeff" + followupCsv(followupReport)) as Uint8Array<ArrayBuffer>, withPatientId(tx("Läsionsverlauf.csv")).replace(/[äöüÄÖÜß]/g, umlaut), "text/csv;charset=utf-8");
   }
 
   /** Liver reference from the CT liver mask: 3 cm sphere in the right lobe, statistics on the PET. */
@@ -3577,6 +3785,34 @@ function App() {
           onAutoLiver={autoLiver}
           split={tumor && tumorIndication === "psma" && organEntry ? splitBurden(tumor.lesions) : null}
         />
+        <FollowupCard
+          pets={[...tumorTargets].sort((a, b) => (acquisitionMs(a.dataset) ?? Infinity) - (acquisitionMs(b.dataset) ?? Infinity)).map((e) => ({ id: e.id, label: entryLabel(e) }))}
+          defaultIds={((base) => (base ? [base, ...([...tumorTargets].filter((e) => e.id !== base).sort((a, b) => (acquisitionMs(b.dataset) ?? -Infinity) - (acquisitionMs(a.dataset) ?? -Infinity)).slice(0, 1).map((e) => e.id))] : []))(followup?.ids[0] ?? tumor?.entryId ?? tumorEntry?.id)}
+          baseInfo={(id) => ({ segmented: tumor?.entryId === id, confirmed: tumor?.entryId === id ? tumor.lesions.filter((l) => l.included && l.reviewed).length : 0 })}
+          unregistered={(b, id) => {
+            const B = byId(b), E = byId(id);
+            const fb = B?.dataset.current.geometry.frameOfReferenceUid, fe = E?.dataset.current.geometry.frameOfReferenceUid;
+            return !!B && !!E && isIdentityMat4(B.matrix) && isIdentityMat4(E.matrix) && (!fb || fb !== fe);
+          }}
+          running={followupBusy}
+          status={followupStatus}
+          error={followupError}
+          onRun={(ids, mm) => void runFollowup(ids, mm)}
+          report={followupReport}
+          pending={followupPending}
+          onReview={reviewFollowupLesion}
+          onGoto={gotoFollowup}
+          onCsv={exportFollowupCsv}
+          onShowReport={() => followupReport && setFollowupReportView(followupHtml(followupReport))}
+        />
+        {followupReportView && (
+          <ReportOverlay
+            html={followupReportView}
+            title={tx("Läsionsverlauf")}
+            onDownload={() => downloadBytes(new TextEncoder().encode(followupReportView) as Uint8Array<ArrayBuffer>, withPatientId(tx("Läsionsverlauf.html")).replace(/[äöüÄÖÜß]/g, umlaut), "text/html;charset=utf-8")}
+            onClose={() => setFollowupReportView(null)}
+          />
+        )}
         </>
       ),
     },
@@ -3794,6 +4030,7 @@ function App() {
     },
   );
   act(tumorBusy && { id: "tumor", label: tx("Segmentierung & Läsionen"), detail: tx("Segmentierung"), tab: "tumor" });
+  act(followupBusy && { id: "followup", label: tx("Verlauf (Follow-up)"), detail: followupStatus ?? undefined, tab: "tumor" });
   act(fusionBusy && { id: "fusion", label: tx("Fusionsexport"), tab: "view" });
   act(editBusy && { id: "edit", label: tx("Bearbeiten"), tab: "edit" });
   act((catalogBusy || atlasBusy) && { id: "bundled", label: catalogBusy ? tx("Vorlage laden") : tx("Atlas laden"), tab: catalogBusy ? "data" : "analysis" });

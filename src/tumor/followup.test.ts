@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import type { Mat4 } from "../core/transform";
+import { Volume3D } from "../viewer/volume";
+import { type FollowupTimepoint, organsOf, pctChange, totals, trackLesions } from "./followup";
+import { leanBodyMass, percist, sulFactor } from "./percist";
+import { segmentLesions } from "./segment";
+
+const N = 40, MM = 2;
+type Sphere = { c: [number, number, number]; r: number; v: number; organ?: string };
+
+/** PET with spheres (voxel coordinates) on a 2 mm grid; `shiftVox` moves all spheres in x (the matrix undoes it). */
+function timepoint(label: string, spheres: Sphere[], shiftVox = 0, confirmAll = true): FollowupTimepoint {
+  const data = new Float32Array(N * N * N).fill(1);
+  for (let z = 0; z < N; z++)
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++)
+        for (const s of spheres)
+          if ((x - s.c[0] - shiftVox) ** 2 + (y - s.c[1]) ** 2 + (z - s.c[2]) ** 2 <= s.r * s.r) data[(z * N + y) * N + x] = s.v;
+  const volume = new Volume3D(data, N, N, N, [MM, MM, MM]);
+  const seg = segmentLesions(volume, { method: { kind: "absolute", suv: 4 }, suvFactor: 1, minVolumeMl: 0 });
+  const lesions = seg.lesions.map((l) => {
+    const s = spheres.find((q) => Math.hypot(l.centroid[0] / MM - q.c[0] - shiftVox, l.centroid[1] / MM - q.c[1], l.centroid[2] / MM - q.c[2]) < 2);
+    return { ...l, organ: s?.organ, reviewed: confirmAll ? true : undefined };
+  });
+  const matrix: Mat4 = [1, 0, 0, -shiftVox * MM, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  return { entryId: label, label, volume, matrix, suvFactor: 1, labels: seg.labels, lesions };
+}
+
+describe("trackLesions", () => {
+  const A = { c: [10, 10, 10] as [number, number, number], organ: "liver" };
+  const B = { c: [30, 30, 30] as [number, number, number], organ: "lung" };
+  const C = { c: [10, 30, 20] as [number, number, number], organ: "bone" };
+  const t0 = timepoint("t0", [{ ...A, r: 4, v: 10 }, { ...B, r: 3, v: 8 }]);
+  // Follow-up 1: positioned 3 voxels differently (registration in the matrix); A smaller, B gone, C new.
+  const t1 = timepoint("t1", [{ ...A, r: 2, v: 6 }, { ...C, r: 3, v: 9 }], 3);
+  // Follow-up 2: A grows again, C persists.
+  const t2 = timepoint("t2", [{ ...A, r: 4, v: 12 }, { ...C, r: 3, v: 9 }], -2);
+  const tracks = trackLesions([t0, t1, t2], 20);
+  const byOrgan = (o: string) => tracks.find((t) => t.organ === o)!;
+
+  it("tracks a baseline lesion through registered time points", () => {
+    const a = byOrgan("liver");
+    expect(a.key.startsWith("B")).toBe(true);
+    expect(a.status).toEqual(["baseline", "tracked", "tracked"]);
+    expect(a.values[1]!.volumeMl).toBeLessThan(a.values[0]!.volumeMl);
+    expect(a.values[2]!.suvMax).toBeCloseTo(12);
+    expect(a.values[1]!.distMm).toBeLessThan(1);
+  });
+
+  it("measures a vanished lesion in its transferred baseline VOI", () => {
+    const b = byOrgan("lung");
+    expect(b.status).toEqual(["baseline", "notDelineable", "notDelineable"]);
+    expect(b.values[1]!.volumeMl).toBe(0);
+    expect(b.values[1]!.suvMax).toBeCloseTo(1); // background only
+  });
+
+  it("starts a track for a new lesion and follows it", () => {
+    const c = byOrgan("bone");
+    expect(c.key).toMatch(/^N2\./);
+    expect(c.status).toEqual(["absent", "new", "tracked"]);
+    expect(c.unconfirmed).toBe(false);
+  });
+
+  it("sums per time point and per organ; new lesions count once confirmed", () => {
+    const s0 = totals(tracks, 0), s1 = totals(tracks, 1);
+    expect(s0.lesions).toBe(2);
+    expect(s1.lesions).toBe(2); // A + new C (B not delineable)
+    expect(s1.newConfirmed).toBe(1);
+    expect(s0.tmtv).toBeCloseTo(byOrgan("liver").values[0]!.volumeMl + byOrgan("lung").values[0]!.volumeMl);
+    expect(totals(tracks, 1, (t) => t.organ === "liver").lesions).toBe(1);
+    expect(organsOf(tracks)).toEqual(["bone", "liver", "lung"]);
+    expect(pctChange(10, 5)).toBe(-50);
+    // Unconfirmed new lesions do not count.
+    const u1 = timepoint("u1", [{ ...A, r: 2, v: 6 }, { ...C, r: 3, v: 9 }], 3, false);
+    const t = trackLesions([t0, u1], 20);
+    expect(totals(t, 1).lesions).toBe(1);
+    expect(totals(t, 1).newUnconfirmed).toBe(1);
+  });
+
+  it("tracks only lesions confirmed at baseline", () => {
+    const unconfirmedBase = timepoint("b", [{ ...A, r: 4, v: 10 }], 0, false);
+    expect(trackLesions([unconfirmedBase, t1], 20).filter((t) => t.key.startsWith("B"))).toHaveLength(0);
+  });
+});
+
+describe("PERCIST-like category", () => {
+  it("uses lean body mass after Janmahasatian", () => {
+    expect(leanBodyMass(70, 1.75, "M")).toBeCloseTo(55.86, 1);
+    expect(sulFactor({ weightKg: 70, heightM: 1.75, sex: "M" })).toBeCloseTo(55.86 / 70, 3);
+    expect(sulFactor({ weightKg: 70, sex: "M" })).toBeNull();
+  });
+  it("classifies by ≥ 30 % and ≥ 0.8 change, new lesions and complete response", () => {
+    expect(percist({ baseline: 10, followup: 6.9, followupLesions: 1, newConfirmed: 0 }).category).toBe("PMR");
+    expect(percist({ baseline: 2, followup: 1.3, followupLesions: 1, newConfirmed: 0 }).category).toBe("SMD"); // −35 % but only −0.7
+    expect(percist({ baseline: 10, followup: 13.1, followupLesions: 1, newConfirmed: 0 }).category).toBe("PMD");
+    expect(percist({ baseline: 10, followup: 9, followupLesions: 1, newConfirmed: 1 }).category).toBe("PMD");
+    expect(percist({ baseline: 10, followup: 1.5, followupLesions: 0, newConfirmed: 0, liverFollowup: { mean: 2, sd: 0.3 } }).category).toBe("CMR");
+    expect(percist({ baseline: 0, followup: 1, followupLesions: 0, newConfirmed: 0 }).category).toBe("NE");
+  });
+});

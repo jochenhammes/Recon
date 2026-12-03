@@ -930,6 +930,37 @@ fast vollständiges Versagen).
     Läsionsnamen, auch in einen anderen Raum) und wird im **Projekt** gespeichert. Ein- und Ausschließen sowie
     Pinselkorrekturen ändern ihn sofort mit; Entfernen des Datensatzes verwirft das Tumorlast-Ergebnis.
 
+### Verlauf (Follow-up)
+
+Karte **Verlauf (Follow-up)** unter der Tumorlast-Karte: Vergleich von **2 (Standard) bis 4 Zeitpunkten**.
+
+1. **Basis vorbereiten**: Das Basis-PET in der Tumorlast-Karte segmentieren und die Läsionen **bestätigen (✓)**.
+   Nachverfolgt werden nur bestätigte Läsionen.
+2. **Folgezeitpunkte registrieren**: Die PETs der Folgezeitpunkte auf die Basis koregistrieren (Bereich
+   *Koregistrierung*, z. B. über die CTs). Die Zuordnung der Läsionen nutzt die aktuelle Lage; die Karte weist auf
+   nicht registrierte Zeitpunkte hin.
+3. **Zeitpunkte wählen**: *Basis (T1)* und *Zeitpunkt T2* sind vorausgewählt (Basis = PET der Tumorlast-Karte, T2 =
+   jüngstes andere PET); mit *+ Zeitpunkt* bis zu 4. *Maximaler Abstand für die Zuordnung* (Standard 20 mm).
+4. **Verlauf berechnen**: Jeder Folgezeitpunkt wird mit **derselben Methode** wie die Basis segmentiert (leberbasierte
+   Schwelle mit der Leberreferenz des jeweiligen Zeitpunkts, wenn eine CT-Organkarte vorliegt). Organzuordnung und
+   physiologischer Ausschluss nutzen die Organkarte derselben Aufnahme, sonst die der Tumorlast-Karte.
+   - **nachverfolgt**: Läsion im Folgezeitpunkt wiedergefunden (Schwerpunkte im gemeinsamen Raum, optimale Zuordnung).
+   - **nicht mehr abgrenzbar**: nicht wiedergefunden; SUVmax/peak/mean werden im übertragenen Basis-VOI gemessen
+     (kein Volumen).
+   - **neu**: Läsion ohne Partner. Neue Läsionen erscheinen unter *Neue Läsionen prüfen* und zählen erst nach
+     Bestätigung (✓); der Name springt mit dem Fadenkreuz hin.
+5. **Bericht**: *Gesamt je Zeitpunkt* (Anzahl, TMTV, TLG, höchster SUVpeak, neue Läsionen, Änderung zur Basis in %,
+   nach Organ, wenn Organzuordnungen vorliegen), *Läsionen* (Volumen = MTV und SUVmax je Zeitpunkt), *Bericht anzeigen*
+   (HTML, drucken/PDF; zusätzlich Knochen/Weichteil, SUVpeak und TLG je Läsion) und *CSV*.
+6. **Einstufung (PERCIST-ähnlich, orientierend)** je Folgezeitpunkt gegen die Basis, vereinfacht nach PERCIST 1.0:
+   SULpeak der heißesten Läsion (SUL über Gewicht, Größe und Geschlecht aus dem DICOM-Header, Magermasse nach
+   Janmahasatian; fehlen die Angaben, SUVpeak). PMR bei Abnahme ≥ 30 % und ≥ 0,8; PMD bei Zunahme ≥ 30 % und ≥ 0,8
+   oder bestätigter neuer Läsion; CMR ohne abgrenzbare Läsion bei Aufnahme ≤ Leber; sonst SMD. Liegt die heißeste
+   Basisläsion unter der Messbarkeitsschwelle (1,5 × Leber + 2 SD), wird darauf hingewiesen. **Nicht validiert, ersetzt
+   keine Befundung** (z. B. keine Prüfung der Leber-Konstanz, der Aufnahmezeiten und der Ziel-Läsionen).
+
+Auswahl, Ergebnisse und Bestätigungen werden im Projekt gespeichert.
+
 ---
 
 ## 12. VOI Analyse und Label-Analyse
