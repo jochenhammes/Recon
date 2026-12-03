@@ -36,6 +36,7 @@ import { filteredLabels, labelStats, majorityLabels, subVoxelOffsets } from "./a
 import { TumorPanel, type TumorIndication, type TumorMode } from "./ui/TumorPanel";
 import { FollowupCard, type PendingLesion } from "./ui/FollowupCard";
 import { type FollowupTimepoint, trackLesions } from "./tumor/followup";
+import { describeLocation, locationIndex } from "./tumor/location";
 import { buildFollowupReport, followupCsv, followupHtml } from "./tumor/followupReport";
 import { type LiverRef, percist, sulFactor } from "./tumor/percist";
 import { ReportOverlay } from "./dosimetry/ReportOverlay";
@@ -1697,7 +1698,14 @@ function App() {
       const e = byId(id);
       const s = id === tumor.entryId ? tumor : followup.segs[id];
       if (!e || !s) return null;
-      tps.push({ entryId: id, label: entryLabel(e), volume: e.dataset.current, matrix: e.matrix, suvFactor: suvFactorOf(e), labels: s.labels, lesions: s.lesions });
+      // Anatomical location of every lesion from the organ map of this time point (organ, else nearest structure,
+      // vertebral level, side).
+      const organs = organEntryFor(e);
+      const atlas = organs?.dataset.atlas;
+      const ix = organs && atlas ? locationIndex(organs.dataset.current, atlas.labels) : null;
+      const toOrgan = organs ? multiply4(invert4(organs.matrix), e.matrix) : null;
+      const lesions = ix && toOrgan ? s.lesions.map((l) => ({ ...l, location: describeLocation(ix, applyMat4(toOrgan, l.centroid)) || undefined })) : s.lesions;
+      tps.push({ entryId: id, label: entryLabel(e), volume: e.dataset.current, matrix: e.matrix, suvFactor: suvFactorOf(e), labels: s.labels, lesions });
     }
     const tracks = trackLesions(tps, followup.maxMm);
     const report = buildFollowupReport(tracks, {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { pctChange } from "../tumor/followup";
-import { type FollowupReport, STATUS_LABEL, followupClipboard, followupSummary, organLabel } from "../tumor/followupReport";
+import { type FollowupReport, STATUS_LABEL, followupClipboard, followupSummary, locationOf, organLabel } from "../tumor/followupReport";
 import { BigTable } from "./BigTable";
 import { Card } from "./Card";
 import { InfoText } from "./Info";
@@ -215,7 +215,7 @@ export function FollowupCard(props: FollowupCardProps) {
               <thead>
                 <tr>
                   <th>{t("Läsion")}</th>
-                  <th>{t("Organ")}</th>
+                  <th>{t("Lokalisation")}</th>
                   {r.timepoints.map((_, k) => (
                     <th key={k}>T{k + 1} ml</th>
                   ))}
@@ -235,7 +235,7 @@ export function FollowupCard(props: FollowupCardProps) {
                         </button>
                         {x.organMismatch && <span title={t("Organ zwischen den Zeitpunkten verschieden")}> ⚠</span>}
                       </td>
-                      <td>{organLabel(x.organ)}</td>
+                      <td>{locationOf(x)}</td>
                       {x.values.map((v, k) => (
                         <td key={k} title={t(STATUS_LABEL[x.status[k]])} style={x.status[k] === "notDelineable" ? { opacity: 0.6 } : undefined}>
                           {v ? (x.status[k] === "notDelineable" ? t("n. a.") : f(v.volumeMl)) : "–"}
@@ -253,23 +253,23 @@ export function FollowupCard(props: FollowupCardProps) {
 
           {r.timepoints.length > 1 && (
             <>
-              <h4 className="subheading">{t("Fazit")}</h4>
+              <h4 className="subheading">{t("Bewertung (orientierend)")}</h4>
               {followupSummary(r).map((x, k) => (
-                <p key={k} className="tool-hint">
-                  {x}
+                <p key={k}>
+                  <b>{x}</b>
                 </p>
               ))}
             </>
           )}
           <div className="button-row">
-            <button className="secondary-btn" title={t("Läsionstabelle mit Summen und Fazit für Word, Pages oder LibreOffice")} onClick={() => void copy(true, true, t("Tabelle und Fazit kopiert"))}>
-              {t("Tabelle + Fazit kopieren")}
+            <button className="secondary-btn" title={t("Läsionstabelle mit Summen und Bewertung für Word, Pages oder LibreOffice")} onClick={() => void copy(true, true, t("Tabelle und Bewertung kopiert"))}>
+              {t("Tabelle + Bewertung kopieren")}
             </button>
             <button className="secondary-btn" onClick={() => void copy(true, false, t("Tabelle kopiert"))}>
               {t("Tabelle kopieren")}
             </button>
-            <button className="secondary-btn" onClick={() => void copy(false, true, t("Fazit kopiert"))}>
-              {t("Fazit kopieren")}
+            <button className="secondary-btn" onClick={() => void copy(false, true, t("Bewertung kopiert"))}>
+              {t("Bewertung kopieren")}
             </button>
           </div>
           {copied && <p className="tool-hint">{copied}</p>}

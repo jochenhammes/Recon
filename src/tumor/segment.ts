@@ -47,6 +47,8 @@ export interface Lesion {
   organ?: string;
   /** Mainly in bone (skeleton labels). */
   bone?: boolean;
+  /** Anatomical location from the CT organ map (organ, else nearest structure, vertebral level, side). */
+  location?: string;
 }
 
 export interface TumorSegmentation {

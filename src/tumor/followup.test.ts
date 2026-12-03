@@ -100,7 +100,7 @@ describe("PERCIST-like category", () => {
 });
 
 describe("follow-up summary and clipboard", () => {
-  it("summarises the follow-up in prose and copies a clean table", async () => {
+  it("gives an overall assessment and copies a clean table", async () => {
     const { buildFollowupReport, followupClipboard, followupSummary } = await import("./followupReport");
     const A = { c: [10, 10, 10] as [number, number, number], organ: "liver" };
     const B = { c: [30, 30, 30] as [number, number, number], organ: "lung" };
@@ -115,12 +115,32 @@ describe("follow-up summary and clipboard", () => {
     });
     const s = followupSummary(r);
     expect(s).toHaveLength(1);
-    expect(s[0]).toContain("T2 (01.04.2026)");
-    expect(s[0]).toMatch(/2 bestätigten Basisläsionen sind 1 weiter abgrenzbar und 1 nicht mehr abgrenzbar/);
-    expect(s[0]).toContain("PMR");
+    expect(s[0]).toBe("T2 (01.04.2026) vs. T1 (01.01.2026): partial metabolic response (PMR; SUVpeak -40 %)");
     const c = followupClipboard(r);
     expect(c.html).toContain("<table");
     expect(c.html).not.toContain("class=");
-    expect(c.text.split("\n").find((l) => l.startsWith("B"))!.split("\t").length).toBe(c.text.split("\n").find((l) => l.startsWith("Läsion") || l.startsWith("Lesion"))!.split("\t").length);
+    expect(c.text.split("\n").find((l) => l.startsWith("B1"))!.split("\t").length).toBe(c.text.split("\n").find((l) => l.startsWith("Läsion") || l.startsWith("Lesion"))!.split("\t").length);
+  });
+});
+
+describe("anatomical location", () => {
+  it("names the structure, else the nearest one, the vertebral level and the side", async () => {
+    const { describeLocation, locationIndex } = await import("./location");
+    // 1 mm organ map: liver block on the patient's right (−x), vertebra T8 in the midline (x 28–32), z 20–30.
+    const n = 60;
+    const d = new Float32Array(n * n * n);
+    for (let z = 0; z < n; z++)
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          const i = (z * n + y) * n + x;
+          if (x < 15 && z < 40) d[i] = 1;
+          if (x >= 28 && x <= 32 && y >= 28 && y <= 32 && z >= 20 && z <= 30) d[i] = 2;
+        }
+    const vol = new Volume3D(d, n, n, n, [1, 1, 1]);
+    const ix = locationIndex(vol, new Map([[1, "liver"], [2, "vertebrae_T8"]]));
+    expect(describeLocation(ix, [5, 30, 25])).toBe("liver");
+    expect(describeLocation(ix, [30, 30, 25])).toBe("vertebra T8");
+    // Soft tissue 10 mm left of the vertebra, at its level.
+    expect(describeLocation(ix, [50, 30, 25])).toBe("nahe vertebra T8 · Höhe T8 · links");
   });
 });

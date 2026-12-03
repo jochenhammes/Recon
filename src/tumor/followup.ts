@@ -43,6 +43,8 @@ export interface Track {
   key: string;
   organ?: string;
   bone?: boolean;
+  /** Anatomical location (from the time point where the lesion was first seen). */
+  location?: string;
   /** First time point (index) of the track. */
   start: number;
   status: TrackStatus[];
@@ -118,6 +120,7 @@ export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
     key: `B${l.id}`,
     organ: l.organ || undefined,
     bone: l.bone,
+    location: l.location || undefined,
     start: 0,
     status: Array.from({ length: n }, (_, k) => (k === 0 ? "baseline" : "absent")) as TrackStatus[],
     values: Array.from({ length: n }, (_, k) => (k === 0 ? valuesOf(l) : null)),
@@ -140,6 +143,7 @@ export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
         t.values[k] = valuesOf(l, m.distMm);
         if (l.organ && t.organ && l.organ !== t.organ) t.organMismatch = true;
         if (!t.organ && l.organ) t.organ = l.organ;
+        if (!t.location && l.location) t.location = l.location;
         t.pos = worldCentroid(tp, l);
         t.last = { tp: k, lesionId: l.id };
       } else {
@@ -154,6 +158,7 @@ export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
         key: `N${k + 1}.${l.id}`,
         organ: l.organ || undefined,
         bone: l.bone,
+        location: l.location || undefined,
         start: k,
         status: Array.from({ length: n }, (_, j) => (j === k ? "new" : "absent")) as TrackStatus[],
         values: Array.from({ length: n }, (_, j) => (j === k ? valuesOf(l) : null)),
