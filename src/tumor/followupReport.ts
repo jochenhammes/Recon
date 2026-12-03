@@ -126,6 +126,7 @@ table{border-collapse:collapse;margin:4px 0}td,th{border:1px solid #ccc;padding:
 <h1>${esc(t("Läsionsverlauf"))}${r.patientId ? ` · ${esc(r.patientId)}` : ""}</h1>
 <p class="muted">${esc(t("Erstellt {v} mit Recon Studio", { v: r.created.toLocaleString("de-DE") }))} · ${esc(r.method)} · ${esc(t("Zuordnung bis {v} mm", { v: r.maxMm }))}</p>
 <p class="warn">${esc(t("Forschungswerkzeug, kein zertifiziertes Medizinprodukt. Die PERCIST-ähnliche Einstufung ist orientierend und nicht validiert; sie ersetzt keine Befundung."))}</p>
+${n > 1 ? `<h2>${esc(t("Fazit"))}</h2>${followupSummary(r).map((s) => `<p>${esc(s)}</p>`).join("")}` : ""}
 <h2>${esc(t("Gesamt je Zeitpunkt"))}</h2>
 <table><thead><tr>${th("")}${tpHead.map(th).join("")}</tr></thead><tbody>
 ${totalsRow(t("Läsionen"), r.all, (s) => s.lesions, 0)}
@@ -142,4 +143,81 @@ ${n > 1 ? `<h2>${esc(t("Einstufung (PERCIST-ähnlich, orientierend)"))}</h2><tab
 <table><thead><tr>${th(t("Läsion"))}${th(t("Organ"))}${tpHead.map(th).join("")}</tr></thead><tbody>${lesionRows}</tbody></table>
 <p class="muted">${esc(t("B = im Basiszeitpunkt bestätigte Läsion, N = neue Läsion (erster Zeitpunkt). „nicht abgrenzbar“: im übertragenen Basis-VOI gemessen, kein Volumen. ⚠ = Organ zwischen den Zeitpunkten verschieden. Prozentangaben: Änderung zum ersten Zeitpunkt der Läsion."))}</p>
 </body></html>`;
+}
+
+const tpName = (r: FollowupReport, k: number) => `T${k + 1}${r.timepoints[k].date ? ` (${r.timepoints[k].date})` : ""}`;
+const arrow = (a: number, b: number, d = 1, unit = "") => `${f(a, d)} → ${f(b, d)}${unit} (${pct(pctChange(a, b))})`;
+
+/** Closing summary in prose: one paragraph per follow-up time point compared with the baseline. */
+export function followupSummary(r: FollowupReport): string[] {
+  const n = r.timepoints.length;
+  const base = r.tracks.filter((x) => x.key.startsWith("B"));
+  const out: string[] = [];
+  for (let k = 1; k < n; k++) {
+    const a = r.all[0], b = r.all[k];
+    const tracked = base.filter((x) => x.status[k] === "tracked").length;
+    const gone = base.filter((x) => x.status[k] === "notDelineable").length;
+    const fresh = r.tracks.filter((x) => !x.unconfirmed && x.start > 0 && x.start <= k);
+    const freshOrgans = [...new Set(fresh.map((x) => organLabel(x.organ)).filter((o) => o !== "–"))];
+    const parts = [
+      t("{fu} gegenüber Basis {base}: TMTV {tmtv}, {tlgLabel} {tlg}, höchster SUVpeak {peak}.", {
+        fu: tpName(r, k),
+        base: tpName(r, 0),
+        tmtv: arrow(a.tmtv, b.tmtv, 1, " ml"),
+        tlgLabel: r.tlgLabel,
+        tlg: arrow(a.tlg, b.tlg),
+        peak: arrow(a.hottestSuvPeak, b.hottestSuvPeak, 2),
+      }),
+      t("Von {n} bestätigten Basisläsionen sind {tracked} weiter abgrenzbar und {gone} nicht mehr abgrenzbar.", { n: base.length, tracked, gone }),
+      fresh.length
+        ? t("Neue Läsionen: {n}{organs}.", { n: fresh.length, organs: freshOrgans.length ? ` (${freshOrgans.join(", ")})` : "" })
+        : t("Keine neuen Läsionen."),
+    ];
+    const p = r.percist[k];
+    if (p) parts.push(t("Einstufung PERCIST-ähnlich (orientierend, nicht validiert): {cat}.", { cat: `${p.result.category}${p.result.notes.length ? ` – ${p.result.notes.map((x) => t(x)).join("; ")}` : ""}` }));
+    out.push(parts.join(" "));
+  }
+  return out;
+}
+
+/**
+ * Lesion table and totals for pasting into a word processor: plain HTML with inline borders (no classes, no nested
+ * markup) and a tab-separated text version for editors that do not accept HTML.
+ */
+export function followupClipboard(r: FollowupReport, withTable = true, withSummary = true): { html: string; text: string } {
+  const n = r.timepoints.length;
+  const head = [t("Läsion"), t("Organ"), ...r.timepoints.flatMap((_, k) => [`T${k + 1} ${t("Volumen (ml)")}`, `T${k + 1} SUVmax`]), t("Änderung Volumen"), t("Status")];
+  const rows: string[][] = r.tracks
+    .filter((x) => !x.unconfirmed)
+    .map((x) => {
+      const first = x.values[x.start], last = x.values[n - 1];
+      return [
+        x.key,
+        organLabel(x.organ),
+        ...x.values.flatMap((v, k) => (v ? [x.status[k] === "notDelineable" ? t("n. a.") : f(v.volumeMl, 1), f(v.suvMax, 1)] : ["–", "–"])),
+        first && last && n - 1 > x.start ? pct(pctChange(first.volumeMl, last.volumeMl)) : "–",
+        t(STATUS_LABEL[x.status[n - 1]]),
+      ];
+    });
+  const sum = (label: string, pick: (s: { tmtv: number; tlg: number; lesions: number }) => number, d: number) => [
+    label,
+    "",
+    ...r.all.flatMap((s) => [f(pick(s), d), ""]),
+    pct(pctChange(pick(r.all[0]), pick(r.all[n - 1]))),
+    "",
+  ];
+  const totalsRows = [sum(t("Läsionen gesamt"), (s) => s.lesions, 0), sum("TMTV (ml)", (s) => s.tmtv, 1), sum(`${r.tlgLabel} (ml·SUV)`, (s) => s.tlg, 1)];
+  const summary = withSummary ? followupSummary(r) : [];
+  const cell = (c: string, tag: "td" | "th") =>
+    `<${tag} style="border:1px solid #000;padding:2px 5px;text-align:${tag === "th" ? "left" : "right"};${tag === "th" ? "font-weight:bold;" : ""}">${esc(c)}</${tag}>`;
+  const tr = (cells: string[], tag: "td" | "th" = "td", bold = false) => `<tr${bold ? ' style="font-weight:bold"' : ""}>${cells.map((c, i) => ((i < 2 || i === cells.length - 1) && tag === "td" ? cell(c, "td").replace("text-align:right", "text-align:left") : cell(c, tag))).join("")}</tr>`;
+  const table = withTable
+    ? `<table style="border-collapse:collapse;font-size:10pt">${tr(head, "th")}${rows.map((x) => tr(x)).join("")}${totalsRows.map((x) => tr(x, "td", true)).join("")}</table>`
+    : "";
+  const html = `${withSummary ? `<p><b>${esc(t("Fazit"))}</b></p>${summary.map((s) => `<p>${esc(s)}</p>`).join("")}` : ""}${table}`;
+  const text = [
+    ...(withSummary ? [t("Fazit"), ...summary, ""] : []),
+    ...(withTable ? [head, ...rows, ...totalsRows].map((x) => x.join("\t")) : []),
+  ].join("\n");
+  return { html, text };
 }

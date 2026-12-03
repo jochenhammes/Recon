@@ -951,7 +951,10 @@ Karte **Verlauf (Follow-up)** unter der Tumorlast-Karte: Vergleich von **2 (Stan
      Bestätigung (✓); der Name springt mit dem Fadenkreuz hin.
 5. **Bericht**: *Gesamt je Zeitpunkt* (Anzahl, TMTV, TLG, höchster SUVpeak, neue Läsionen, Änderung zur Basis in %,
    nach Organ, wenn Organzuordnungen vorliegen), *Läsionen* (Volumen = MTV und SUVmax je Zeitpunkt), *Bericht anzeigen*
-   (HTML, drucken/PDF; zusätzlich Knochen/Weichteil, SUVpeak und TLG je Läsion) und *CSV*.
+   (HTML, drucken/PDF; zusätzlich Knochen/Weichteil, SUVpeak und TLG je Läsion) und *CSV*. Ein automatisch formuliertes
+   **Fazit** fasst jeden Folgezeitpunkt gegenüber der Basis zusammen. *Tabelle + Fazit kopieren*, *Tabelle kopieren* und
+   *Fazit kopieren* legen beides formatiert in die Zwischenablage (einfache Tabelle mit Rahmen, ohne App-Formatierung);
+   in Word, Pages oder LibreOffice einfach einfügen. Programme ohne HTML-Unterstützung erhalten Text mit Tabulatoren.
 6. **Einstufung (PERCIST-ähnlich, orientierend)** je Folgezeitpunkt gegen die Basis, vereinfacht nach PERCIST 1.0:
    SULpeak der heißesten Läsion (SUL über Gewicht, Größe und Geschlecht aus dem DICOM-Header, Magermasse nach
    Janmahasatian; fehlen die Angaben, SUVpeak). PMR bei Abnahme ≥ 30 % und ≥ 0,8; PMD bei Zunahme ≥ 30 % und ≥ 0,8

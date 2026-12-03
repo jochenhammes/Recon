@@ -98,3 +98,29 @@ describe("PERCIST-like category", () => {
     expect(percist({ baseline: 0, followup: 1, followupLesions: 0, newConfirmed: 0 }).category).toBe("NE");
   });
 });
+
+describe("follow-up summary and clipboard", () => {
+  it("summarises the follow-up in prose and copies a clean table", async () => {
+    const { buildFollowupReport, followupClipboard, followupSummary } = await import("./followupReport");
+    const A = { c: [10, 10, 10] as [number, number, number], organ: "liver" };
+    const B = { c: [30, 30, 30] as [number, number, number], organ: "lung" };
+    const t0 = timepoint("t0", [{ ...A, r: 4, v: 10 }, { ...B, r: 3, v: 8 }]);
+    const t1 = timepoint("t1", [{ ...A, r: 2, v: 6 }], 3);
+    const r = buildFollowupReport(trackLesions([t0, t1], 20), {
+      timepoints: [{ label: "PET 1", date: "01.01.2026" }, { label: "PET 2", date: "01.04.2026" }],
+      method: "SUV ≥ 4",
+      maxMm: 20,
+      tlgLabel: "TLG",
+      percist: [null, { result: percist({ baseline: 10, followup: 6, followupLesions: 1, newConfirmed: 0 }), baseline: 10, followup: 6, unit: "SUV" }],
+    });
+    const s = followupSummary(r);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toContain("T2 (01.04.2026)");
+    expect(s[0]).toMatch(/2 bestätigten Basisläsionen sind 1 weiter abgrenzbar und 1 nicht mehr abgrenzbar/);
+    expect(s[0]).toContain("PMR");
+    const c = followupClipboard(r);
+    expect(c.html).toContain("<table");
+    expect(c.html).not.toContain("class=");
+    expect(c.text.split("\n").find((l) => l.startsWith("B"))!.split("\t").length).toBe(c.text.split("\n").find((l) => l.startsWith("Läsion") || l.startsWith("Lesion"))!.split("\t").length);
+  });
+});

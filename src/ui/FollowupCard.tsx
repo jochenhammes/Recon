@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { pctChange } from "../tumor/followup";
-import { type FollowupReport, STATUS_LABEL, organLabel } from "../tumor/followupReport";
+import { type FollowupReport, STATUS_LABEL, followupClipboard, followupSummary, organLabel } from "../tumor/followupReport";
 import { BigTable } from "./BigTable";
 import { Card } from "./Card";
 import { InfoText } from "./Info";
@@ -46,6 +46,7 @@ const pct = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${Math.roun
 export function FollowupCard(props: FollowupCardProps) {
   const [ids, setIds] = useState<string[] | null>(null);
   const [maxMm, setMaxMm] = useState("20");
+  const [copied, setCopied] = useState<string | null>(null);
   const chosen = (ids ?? props.defaultIds).filter((id) => props.pets.some((p) => p.id === id));
   const baseId = chosen[0] ?? null;
   const base = baseId ? props.baseInfo(baseId) : null;
@@ -54,6 +55,21 @@ export function FollowupCard(props: FollowupCardProps) {
   const r = props.report;
 
   const setAt = (k: number, id: string) => setIds(chosen.map((x, j) => (j === k ? id : x)));
+
+  /** Copies table and/or summary as formatted HTML (word processors) plus tab-separated text. */
+  async function copy(withTable: boolean, withSummary: boolean, what: string) {
+    if (!r) return;
+    const { html, text } = followupClipboard(r, withTable, withSummary);
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
+      } else await navigator.clipboard.writeText(text);
+      setCopied(what);
+    } catch {
+      setCopied(t("Kopieren nicht möglich – Browser erlaubt keinen Zugriff auf die Zwischenablage."));
+    }
+    setTimeout(() => setCopied(null), 4000);
+  }
   return (
     <Card
       title={<>{t("Verlauf (Follow-up)")}</>}
@@ -234,6 +250,29 @@ export function FollowupCard(props: FollowupCardProps) {
             </table>
           </BigTable>
           <p className="tool-hint">{t("B = bestätigte Basisläsion, N = neue Läsion; „n. a.“ = nicht mehr abgrenzbar (SUV im übertragenen Basis-VOI).")}</p>
+
+          {r.timepoints.length > 1 && (
+            <>
+              <h4 className="subheading">{t("Fazit")}</h4>
+              {followupSummary(r).map((x, k) => (
+                <p key={k} className="tool-hint">
+                  {x}
+                </p>
+              ))}
+            </>
+          )}
+          <div className="button-row">
+            <button className="secondary-btn" title={t("Läsionstabelle mit Summen und Fazit für Word, Pages oder LibreOffice")} onClick={() => void copy(true, true, t("Tabelle und Fazit kopiert"))}>
+              {t("Tabelle + Fazit kopieren")}
+            </button>
+            <button className="secondary-btn" onClick={() => void copy(true, false, t("Tabelle kopiert"))}>
+              {t("Tabelle kopieren")}
+            </button>
+            <button className="secondary-btn" onClick={() => void copy(false, true, t("Fazit kopiert"))}>
+              {t("Fazit kopieren")}
+            </button>
+          </div>
+          {copied && <p className="tool-hint">{copied}</p>}
           <div className="button-row">
             <button className="secondary-btn" onClick={props.onShowReport}>
               {t("Bericht anzeigen")}
