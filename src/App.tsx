@@ -1592,6 +1592,19 @@ function App() {
     setLiverRef({ entryId: e.id, mean, sd: Math.sqrt(Math.max(0, ss / n - mean * mean)), ml: (n * sx * sy * sz) / 1000 });
   }
 
+  /** Acquisition date/time of a dataset; label maps and other derived data without own date take the date of the
+   *  image with the same FrameOfReference (e.g. the organ map of a CT). */
+  function entryDate(e: Entry): string | undefined {
+    const own = acquisitionTime(e.dataset);
+    if (own) return formatAcquisitionTime(own, true);
+    const fo = e.dataset.current.geometry.frameOfReferenceUid;
+    const src = fo ? entries.find((x) => x.id !== e.id && x.dataset.current.geometry.frameOfReferenceUid === fo && acquisitionTime(x.dataset)) : undefined;
+    const a = src && acquisitionTime(src.dataset);
+    return a ? formatAcquisitionTime(a, true) : undefined;
+  }
+  /** Label with the acquisition date in front, for selection lists where several time points must be told apart. */
+  const entryLabelDated = (e: Entry) => ((d) => (d ? `${d} · ${entryLabel(e)}` : entryLabel(e)))(entryDate(e));
+
   // ── Lesion follow-up (2–4 time points) ──
   const tlgLabel = tumorIndication === "psma" ? "TL-PSMA" : "TLG";
   const suvFactorOf = (e: Entry) => {
@@ -1711,7 +1724,7 @@ function App() {
     const report = buildFollowupReport(tracks, {
       timepoints: followup.ids.map((id) => {
         const a = acquisitionTime(byId(id)!.dataset);
-        return { label: entryLabel(byId(id)!), date: a ? formatAcquisitionTime(a, true) : undefined };
+        return { label: entryLabel(byId(id)!), date: a ? formatAcquisitionTime(a, true) : entryDate(byId(id)!) };
       }),
       method: tumor.description,
       maxMm: followup.maxMm,
@@ -3631,7 +3644,7 @@ function App() {
 
   const ctSegCard = (
     <CtSegCard
-      cts={ctEntries.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+      cts={ctEntries.map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
       defaultCtId={ctEntries[0]?.id ?? null}
       running={ctSegRunning}
       progress={ctSegProgress}
@@ -3644,8 +3657,8 @@ function App() {
   );
   const tripleWindowCard = (
     <TripleWindowCard
-      cts={ctEntries.filter((e) => e.dataset.kindLabel !== "CT 3W").map((e) => ({ id: e.id, label: entryLabel(e) }))}
-      organSets={organEntries.map((e) => ({ id: e.id, label: entryLabel(e), forCt: ctEntries.find((c) => tBoth("CT-Organe · {displayName}", { displayName: c.dataset.displayName }).includes(e.dataset.displayName))?.id }))}
+      cts={ctEntries.filter((e) => e.dataset.kindLabel !== "CT 3W").map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
+      organSets={organEntries.map((e) => ({ id: e.id, label: entryLabelDated(e), forCt: ctEntries.find((c) => tBoth("CT-Organe · {displayName}", { displayName: c.dataset.displayName }).includes(e.dataset.displayName))?.id }))}
       busy={tripleBusy}
       status={tripleStatus}
       error={tripleError}
@@ -3729,8 +3742,8 @@ function App() {
         <>
         {ctSegCard}
         <SegBenchmarkCard
-          cts={ctEntries.map((e) => ({ id: e.id, label: entryLabel(e) }))}
-          references={entries.filter((e) => e.dataset.atlas).map((e) => ({ id: e.id, label: entryLabel(e) }))}
+          cts={ctEntries.map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
+          references={entries.filter((e) => e.dataset.atlas).map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
           running={benchRunning}
           progress={benchProgress}
           results={benchResults}
@@ -3748,7 +3761,7 @@ function App() {
           </Card>
         )}
         <TumorPanel
-          targets={tumorTargets.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+          targets={tumorTargets.map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
           targetId={tumorEntry?.id ?? null}
           onTargetChange={setTumorTargetId}
           unitInfo={
@@ -3784,7 +3797,7 @@ function App() {
           onClear={() => tumor?.datasetId ? removeEntry(tumor.datasetId) : setTumor(null)}
           indication={tumorIndication}
           onIndicationChange={setTumorIndication}
-          organOptions={organEntries.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+          organOptions={organEntries.map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
           organId={organEntry?.id ?? null}
           onOrganChange={(id) => setTumorOrganId(id)}
           autoExclude={tumorAutoExclude}
@@ -3794,7 +3807,7 @@ function App() {
           split={tumor && tumorIndication === "psma" && organEntry ? splitBurden(tumor.lesions) : null}
         />
         <FollowupCard
-          pets={[...tumorTargets].sort((a, b) => (acquisitionMs(a.dataset) ?? Infinity) - (acquisitionMs(b.dataset) ?? Infinity)).map((e) => ({ id: e.id, label: entryLabel(e) }))}
+          pets={[...tumorTargets].sort((a, b) => (acquisitionMs(a.dataset) ?? Infinity) - (acquisitionMs(b.dataset) ?? Infinity)).map((e) => ({ id: e.id, label: entryLabelDated(e) }))}
           defaultIds={((base) => (base ? [base, ...([...tumorTargets].filter((e) => e.id !== base).sort((a, b) => (acquisitionMs(b.dataset) ?? -Infinity) - (acquisitionMs(a.dataset) ?? -Infinity)).slice(0, 1).map((e) => e.id))] : []))(followup?.ids[0] ?? tumor?.entryId ?? tumorEntry?.id)}
           baseInfo={(id) => ({ segmented: tumor?.entryId === id, confirmed: tumor?.entryId === id ? tumor.lesions.filter((l) => l.included && l.reviewed).length : 0 })}
           unregistered={(b, id) => {

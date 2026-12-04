@@ -79,22 +79,24 @@ export function FollowupCard(props: FollowupCardProps) {
       status={props.running ? { text: t("läuft"), tone: "run" } : r ? { text: t("{n} Zeitpunkte", { n: r.timepoints.length }), tone: "ok" } : null}
     >
       {chosen.map((id, k) => (
-        <div key={k} className="inline-fields">
-          <label className="field">
-            {k === 0 ? t("Basis (T1)") : t("Zeitpunkt T{n}", { n: k + 1 })}
-            <select value={id} disabled={props.running} onChange={(e) => setAt(k, e.target.value)}>
-              {props.pets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {t(p.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {k >= 2 && (
-            <button className="icon-btn small" title={t("Zeitpunkt entfernen")} disabled={props.running} onClick={() => setIds(chosen.filter((_, j) => j !== k))}>
-              −
-            </button>
-          )}
+        <div key={k}>
+          <div style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
+            <label className="field" style={{ flex: 1, minWidth: 0 }}>
+              {k === 0 ? t("Basis (T1)") : t("Zeitpunkt T{n}", { n: k + 1 })}
+              <select value={id} disabled={props.running} onChange={(e) => setAt(k, e.target.value)} style={{ width: "100%" }} title={props.pets.find((p) => p.id === id)?.label}>
+                {props.pets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {t(p.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {k >= 2 && (
+              <button className="icon-btn small" title={t("Zeitpunkt entfernen")} disabled={props.running} onClick={() => setIds(chosen.filter((_, j) => j !== k))}>
+                −
+              </button>
+            )}
+          </div>
           {k > 0 && baseId && props.unregistered(baseId, id) && <p className="tool-hint">{t("Nicht zur Basis registriert? Zuordnung nutzt die aktuelle Lage – ggf. zuerst koregistrieren.")}</p>}
         </div>
       ))}
