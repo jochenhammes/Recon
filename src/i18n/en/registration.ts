@@ -15,6 +15,7 @@ export const registration: Record<string, string> = {
   "Registrierung abgebrochen.": "Registration cancelled.",
   "Registrierung fehlgeschlagen.": "Registration failed.",
   "Resampling fehlgeschlagen.": "Resampling failed.",
+  "Resampling fehlgeschlagen ({v}) – vermutlich zu wenig Arbeitsspeicher; nicht benötigte Datensätze schließen.": "Resampling failed ({v}) – probably out of memory; close datasets you do not need.",
   "Trilinear (Standard)": "Trilinear (default)",
   "Vorlage konnte nicht geladen werden ({status}).": "Template could not be loaded ({status}).",
   "für Hirn-PET ohne MRT (Perfusion, näherungsweise auch FDG)": "for brain PET without MRI (perfusion, approximately also FDG)",

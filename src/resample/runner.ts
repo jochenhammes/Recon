@@ -15,9 +15,14 @@ export function runResample(
 ): Promise<Float32Array> {
   const points = target instanceof Float32Array ? target : undefined;
   const grid = target instanceof Float32Array ? undefined : target;
-  if (typeof Worker === "undefined")
-    return Promise.resolve().then(() => (points ? resampleAtPoints(source, w2v, points, method, onProgress) : resampleInto(source, w2v, grid!, method, onProgress)));
-  const worker = withLang(new Worker(new URL("../workers/resample.worker.ts", import.meta.url), { type: "module" }));
+  const inline = () => Promise.resolve().then(() => (points ? resampleAtPoints(source, w2v, points, method, onProgress) : resampleInto(source, w2v, grid!, method, onProgress)));
+  if (typeof Worker === "undefined") return inline();
+  let worker: Worker;
+  try {
+    worker = withLang(new Worker(new URL("../workers/resample.worker.ts", import.meta.url), { type: "module" }));
+  } catch {
+    return inline();
+  }
   return new Promise((resolve, reject) => {
     worker.onmessage = (e: MessageEvent<{ type: string; fraction?: number; data?: Float32Array; error?: string }>) => {
       const m = e.data;
@@ -32,7 +37,13 @@ export function runResample(
     };
     worker.onerror = (e) => {
       worker.terminate();
-      reject(new Error(e.message || t("Resampling fehlgeschlagen.")));
+      // The worker died without a message (typically out of memory: the volume is copied into it, or the worker
+      // could not start). Retry on the main thread, which works on the volume in place.
+      console.warn("Resampling worker failed, retrying on the main thread", e.message);
+      e.preventDefault?.();
+      inline()
+        .then(resolve)
+        .catch((err: unknown) => reject(new Error(err instanceof Error && err.message ? t("Resampling fehlgeschlagen ({v}) – vermutlich zu wenig Arbeitsspeicher; nicht benötigte Datensätze schließen.", { v: err.message }) : t("Resampling fehlgeschlagen."))));
     };
     const job: ResampleJob = { source: { nx: source.nx, ny: source.ny, nz: source.nz, data: source.data, geometry: source.geometry }, w2v, target: grid, points, method };
     worker.postMessage(job);
