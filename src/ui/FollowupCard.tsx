@@ -121,28 +121,22 @@ export function FollowupCard(props: FollowupCardProps) {
       {props.pending.length > 0 && (
         <>
           <h4 className="subheading">{t("Neue Läsionen prüfen ({n})", { n: props.pending.length })}</h4>
-          <table className="region-table">
-            <tbody>
-              {props.pending.map((p) => (
-                <tr key={`${p.entryId}:${p.lesionId}`}>
-                  <td>
-                    <button className="link-btn" onClick={() => props.onGoto(p.key, p.tp)}>
-                      {p.key}
-                    </button>
-                  </td>
-                  <td>{p.label}</td>
-                  <td>
-                    <button className="secondary-btn" title={t("Läsion bestätigen")} onClick={() => props.onReview(p, true)}>
-                      ✓
-                    </button>{" "}
-                    <button className="secondary-btn" title={t("Läsion verwerfen")} onClick={() => props.onReview(p, false)}>
-                      ✗
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {props.pending.map((p) => (
+            <div key={`${p.entryId}:${p.lesionId}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 0" }}>
+              <button className="link-btn" style={{ whiteSpace: "nowrap" }} title={t("Fadenkreuz zur Läsion")} onClick={() => props.onGoto(p.key, p.tp)}>
+                {p.key}
+              </button>
+              <span className="tool-hint" style={{ flex: 1, minWidth: 0, margin: 0 }}>
+                {p.label}
+              </span>
+              <button className="icon-btn small" style={{ marginBottom: 0, flex: "none" }} title={t("Läsion bestätigen")} aria-label={t("Läsion bestätigen")} onClick={() => props.onReview(p, true)}>
+                ✓
+              </button>
+              <button className="icon-btn small" style={{ marginBottom: 0, flex: "none" }} title={t("Läsion verwerfen")} aria-label={t("Läsion verwerfen")} onClick={() => props.onReview(p, false)}>
+                ✗
+              </button>
+            </div>
+          ))}
         </>
       )}
 
@@ -217,12 +211,8 @@ export function FollowupCard(props: FollowupCardProps) {
               <thead>
                 <tr>
                   <th>{t("Läsion")}</th>
-                  <th>{t("Lokalisation")}</th>
                   {r.timepoints.map((_, k) => (
-                    <th key={k}>T{k + 1} ml</th>
-                  ))}
-                  {r.timepoints.map((_, k) => (
-                    <th key={`s${k}`}>T{k + 1} SUVmax</th>
+                    <th key={k}>T{k + 1}</th>
                   ))}
                 </tr>
               </thead>
@@ -236,22 +226,22 @@ export function FollowupCard(props: FollowupCardProps) {
                           {x.key}
                         </button>
                         {x.organMismatch && <span title={t("Organ zwischen den Zeitpunkten verschieden")}> ⚠</span>}
+                        <div className="tool-hint" style={{ margin: 0, whiteSpace: "normal" }}>
+                          {locationOf(x)}
+                        </div>
                       </td>
-                      <td>{locationOf(x)}</td>
                       {x.values.map((v, k) => (
                         <td key={k} title={t(STATUS_LABEL[x.status[k]])} style={x.status[k] === "notDelineable" ? { opacity: 0.6 } : undefined}>
-                          {v ? (x.status[k] === "notDelineable" ? t("n. a.") : f(v.volumeMl)) : "–"}
+                          {v ? (x.status[k] === "notDelineable" ? t("n. a.") : `${f(v.volumeMl)} ml`) : "–"}
+                          {v && <div className="tool-hint" style={{ margin: 0 }}>SUV {f(v.suvMax, 1)}</div>}
                         </td>
-                      ))}
-                      {x.values.map((v, k) => (
-                        <td key={`s${k}`}>{v ? f(v.suvMax, 2) : "–"}</td>
                       ))}
                     </tr>
                   ))}
               </tbody>
             </table>
           </BigTable>
-          <p className="tool-hint">{t("B = bestätigte Basisläsion, N = neue Läsion; „n. a.“ = nicht mehr abgrenzbar (SUV im übertragenen Basis-VOI).")}</p>
+          <p className="tool-hint">{t("B = bestätigte Basisläsion, N = neue Läsion; je Zeitpunkt Volumen (MTV) und SUVmax; „n. a.“ = nicht mehr abgrenzbar (SUV im übertragenen Basis-VOI).")}</p>
 
           {r.timepoints.length > 1 && (
             <>
@@ -263,7 +253,7 @@ export function FollowupCard(props: FollowupCardProps) {
               ))}
             </>
           )}
-          <div className="button-row">
+          <div className="button-row" style={{ flexWrap: "wrap" }}>
             <button className="secondary-btn" title={t("Läsionstabelle mit Summen und Bewertung für Word, Pages oder LibreOffice")} onClick={() => void copy(true, true, t("Tabelle und Bewertung kopiert"))}>
               {t("Tabelle + Bewertung kopieren")}
             </button>
@@ -275,7 +265,7 @@ export function FollowupCard(props: FollowupCardProps) {
             </button>
           </div>
           {copied && <p className="tool-hint">{copied}</p>}
-          <div className="button-row">
+          <div className="button-row" style={{ flexWrap: "wrap" }}>
             <button className="secondary-btn" onClick={props.onShowReport}>
               {t("Bericht anzeigen")}
             </button>

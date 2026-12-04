@@ -1763,7 +1763,7 @@ function App() {
             tp: x.start,
             entryId: followup.ids[x.start],
             lesionId: v.lesionId!,
-            label: `T${x.start + 1} · ${x.organ ? x.organ.replace(/_/g, " ") : "–"} · ${v.volumeMl.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ml · SUVmax ${v.suvMax.toLocaleString("de-DE", { maximumFractionDigits: 1 })}`,
+            label: `T${x.start + 1} · ${x.location || (x.organ ? x.organ.replace(/_/g, " ") : "–")} · ${v.volumeMl.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ml · SUVmax ${v.suvMax.toLocaleString("de-DE", { maximumFractionDigits: 1 })}`,
           };
         })
     : [];

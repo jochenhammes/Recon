@@ -650,7 +650,7 @@ export const ui: Record<string, string> = {
   "CT-Vorlage": "CT template",
   "PET → CT (gleiche Aufnahme: ohne Registrierung, sonst rigide), CT → MNI affin über die CT-Vorlage, dann VOI-Auswertung – nicht an GAAIN validiert, aber robuster als PET-only.": "PET → CT (same acquisition: no registration, otherwise rigid), CT → MNI affine via the CT template, then VOI evaluation – not validated against GAAIN, but more robust than PET-only.",
   "+ Zeitpunkt (max. 4)": "+ Time point (max. 4)",
-  "B = bestätigte Basisläsion, N = neue Läsion; „n. a.“ = nicht mehr abgrenzbar (SUV im übertragenen Basis-VOI).": "B = confirmed baseline lesion, N = new lesion; “n. d.” = no longer delineable (SUV in the transferred baseline VOI).",
+  "B = bestätigte Basisläsion, N = neue Läsion; je Zeitpunkt Volumen (MTV) und SUVmax; „n. a.“ = nicht mehr abgrenzbar (SUV im übertragenen Basis-VOI).": "B = confirmed baseline lesion, N = new lesion; per time point volume (MTV) and SUVmax; “n. d.” = no longer delineable (SUV in the transferred baseline VOI).",
   "B = im Basiszeitpunkt bestätigte Läsion, N = neue Läsion (erster Zeitpunkt). „nicht abgrenzbar“: im übertragenen Basis-VOI gemessen, kein Volumen. ⚠ = Organ zwischen den Zeitpunkten verschieden. Prozentangaben: Änderung zum ersten Zeitpunkt der Läsion.": "B = lesion confirmed at baseline, N = new lesion (first time point). “not delineable”: measured in the transferred baseline VOI, no volume. ⚠ = organ differs between time points. Percentages: change from the lesion's first time point.",
   "Basis (T1)": "Baseline (T1)",
   "Basis ohne messbare Läsion": "Baseline without measurable lesion",
@@ -736,4 +736,5 @@ export const ui: Record<string, string> = {
   "rechts": "right",
   "nahe {v}": "near {v}",
   "nicht beurteilbar": "not evaluable",
+  "Fadenkreuz zur Läsion": "Crosshair to the lesion",
 };
