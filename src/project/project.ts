@@ -1,6 +1,6 @@
 import type { DataSet } from "dicom-parser";
 import { crc32 } from "../export/zip";
-import { listZip } from "../core/unzip";
+import { listZipBlob } from "../core/unzip";
 import { Volume3D } from "../viewer/volume";
 import { parseDicomBytes } from "../viewer/volumeLoader";
 
@@ -179,11 +179,11 @@ export function saveProject(state: unknown, meta: Record<string, unknown> = {}):
   return zipBlob([{ name: "project.json", bytes: new TextEncoder().encode(json) }, ...blobs.map((b, i) => ({ name: `bin/${i}.bin`, bytes: b }))]);
 }
 
-/** Reads a project file; returns the state given to saveProject. */
-export async function loadProject(buffer: ArrayBuffer): Promise<{ state: unknown; meta: Record<string, unknown> }> {
+/** Reads a project file (read piece by piece from a File/Blob, also above 2 GB); returns the state given to saveProject. */
+export async function loadProject(input: Blob | ArrayBuffer): Promise<{ state: unknown; meta: Record<string, unknown> }> {
   let entries;
   try {
-    entries = listZip(buffer);
+    entries = await listZipBlob(input instanceof Blob ? input : new Blob([input]));
   } catch {
     throw new ProjectError(t("Keine Recon-Studio-Projektdatei."));
   }

@@ -762,7 +762,7 @@ function App() {
     setProjectBusy("open");
     setProjectError(null);
     try {
-      const { state, meta } = await loadProject(await file.arrayBuffer());
+      const { state, meta } = await loadProject(file);
       const st = state as ReturnType<typeof sessionState>;
       if (!Array.isArray(st.entries)) throw new Error(tx("Projekt enthält keine Datensätze."));
       // Bundled templates/atlases saved by reference: load them from the app again.
