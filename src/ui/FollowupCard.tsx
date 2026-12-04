@@ -1,39 +1,49 @@
-import { useState } from "react";
-import { pctChange } from "../tumor/followup";
-import { type FollowupReport, STATUS_LABEL, followupClipboard, followupSummary, locationOf, organLabel } from "../tumor/followupReport";
+import { useEffect, useRef, useState } from "react";
+import { type Track, pctChange } from "../tumor/followup";
+import { type FollowupReport, STATUS_LABEL, followupSummary, locationOf, organLabel } from "../tumor/followupReport";
 import { BigTable } from "./BigTable";
 import { Card } from "./Card";
 import { InfoText } from "./Info";
 import type { Option } from "./NormalizationPanel";
+import { ReportActions } from "./ReportActions";
+import { activeReview, setActiveReview } from "./reviewFocus";
 
 import { t } from "../i18n";
 
-/** A new lesion of a follow-up time point awaiting the reader's decision. */
-export interface PendingLesion {
+/** One step of the automatic workflow (registration, organs, lesions per time point). */
+export interface WorkflowStep {
   key: string;
-  tp: number;
-  entryId: string;
-  lesionId: number;
   label: string;
+  state: "pending" | "running" | "done" | "skipped" | "error";
+  detail?: string;
+}
+
+/** A time point: PET and the CT it was acquired with (registration, organ map). */
+export interface Timepoint {
+  petId: string;
+  ctId: string | null;
 }
 
 export interface FollowupCardProps {
   /** PET datasets that can be time points (ordered by acquisition time). */
   pets: Option[];
+  /** CT datasets (with date). */
+  cts: Option[];
   /** Pre-selected time points (baseline first). */
-  defaultIds: string[];
-  /** Baseline state from the tumor-burden card. */
-  baseInfo: (id: string) => { segmented: boolean; confirmed: number };
-  /** Time point not registered to the baseline (hint). */
-  unregistered: (baseId: string, id: string) => boolean;
+  defaultTps: Timepoint[];
+  /** CT acquired with a PET (same FrameOfReference/study/day), if any. */
+  ctFor: (petId: string) => string | null;
+  /** Threshold chosen in the tumor-burden card (null = none valid). */
+  methodLabel: string | null;
   running: boolean;
+  steps: WorkflowStep[];
   status: string | null;
   error: string | null;
-  onRun: (ids: string[], maxMm: number) => void;
+  onRun: (tps: Timepoint[], maxMm: number, resegment: boolean) => void;
+  onCancel: () => void;
   report: FollowupReport | null;
-  pending: PendingLesion[];
-  onReview: (p: PendingLesion, include: boolean) => void;
-  onGoto: (key: string, tp: number) => void;
+  onReview: (key: string, include: boolean) => void;
+  onGoto: (key: string, tp?: number) => void;
   onCsv: () => void;
   onShowReport: () => void;
 }
@@ -41,103 +51,230 @@ export interface FollowupCardProps {
 const MAX_TP = 4;
 const f = (v: number | undefined, d = 1) => (v === undefined || !Number.isFinite(v) ? "–" : v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const pct = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${Math.round(v)} %` : "");
+const STEP_ICON: Record<WorkflowStep["state"], string> = { pending: "○", running: "◐", done: "✓", skipped: "–", error: "✗" };
+const hottest = (x: Track) => Math.max(...x.values.map((v) => (v && Number.isFinite(v.suvMax) ? v.suvMax : -Infinity)));
 
-/** Lesion follow-up over 2–4 time points: tracking of the confirmed baseline lesions, new lesions, totals, PERCIST-like category. */
+/**
+ * Lesion follow-up over 1–4 PET/CT time points in one click: registration of the CTs onto the baseline CT, organ and
+ * lesion segmentation of every time point, tracking, one joint review list and a copyable PERCIST-like report.
+ */
 export function FollowupCard(props: FollowupCardProps) {
-  const [ids, setIds] = useState<string[] | null>(null);
+  const [tps, setTps] = useState<Timepoint[] | null>(null);
   const [maxMm, setMaxMm] = useState("20");
-  const [copied, setCopied] = useState<string | null>(null);
-  const chosen = (ids ?? props.defaultIds).filter((id) => props.pets.some((p) => p.id === id));
-  const baseId = chosen[0] ?? null;
-  const base = baseId ? props.baseInfo(baseId) : null;
-  const distinct = new Set(chosen).size === chosen.length;
-  const canRun = !props.running && chosen.length >= 2 && distinct && !!base?.segmented && base.confirmed > 0 && Number(maxMm.replace(",", ".")) > 0;
+  const [resegment, setResegment] = useState(false);
+  const [cur, setCur] = useState<string | null>(null);
+  const [owner] = useState(() => Symbol("followup-review"));
+  const listRef = useRef<HTMLDivElement>(null);
+  const chosen = (tps ?? props.defaultTps).filter((x) => props.pets.some((p) => p.id === x.petId));
+  const distinct = new Set(chosen.map((x) => x.petId)).size === chosen.length;
+  const canRun = !props.running && chosen.length >= 1 && distinct && !!props.methodLabel && Number(maxMm.replace(",", ".")) > 0;
   const r = props.report;
 
-  const setAt = (k: number, id: string) => setIds(chosen.map((x, j) => (j === k ? id : x)));
+  const setAt = (k: number, patch: Partial<Timepoint>) => setTps(chosen.map((x, j) => (j === k ? { ...x, ...patch } : x)));
 
-  /** Copies table and/or summary as formatted HTML (word processors) plus tab-separated text. */
-  async function copy(withTable: boolean, withSummary: boolean, what: string) {
-    if (!r) return;
-    const { html, text } = followupClipboard(r, withTable, withSummary);
-    try {
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-        await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
-      } else await navigator.clipboard.writeText(text);
-      setCopied(what);
-    } catch {
-      setCopied(t("Kopieren nicht möglich – Browser erlaubt keinen Zugriff auf die Zwischenablage."));
+  // Joint review list: one row per track, hottest first.
+  const list = r ? [...r.tracks].sort((a, b) => hottest(b) - hottest(a)) : [];
+  const open = list.filter((x) => x.unconfirmed);
+  const current = list.find((x) => x.key === cur) ?? open[0] ?? null;
+  const step = (d: number) => {
+    if (!list.length) return;
+    const i = current ? list.indexOf(current) : -1;
+    const next = list[(i + d + list.length) % list.length];
+    setCur(next.key);
+    props.onGoto(next.key);
+  };
+  const review = (include: boolean) => {
+    if (!current) return;
+    props.onReview(current.key, include);
+    // Next open track after this one (the list keeps its order).
+    const i = list.indexOf(current);
+    const next = [...list.slice(i + 1), ...list.slice(0, i)].find((x) => x.unconfirmed);
+    if (next) {
+      setCur(next.key);
+      props.onGoto(next.key);
     }
-    setTimeout(() => setCopied(null), 4000);
-  }
+  };
+  const latest = useRef({ step, review });
+  latest.current = { step, review };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Only after this list was used last (the tumor card has its own list), no modifier, not typing in a field.
+      if (activeReview() !== owner || !listRef.current?.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tg = e.target as HTMLElement;
+      if (tg.closest("input, select, textarea, [contenteditable=true]")) return;
+      if (e.key === "Enter" && tg.closest("button")) return;
+      const L = latest.current;
+      if (e.key === "ArrowRight") L.step(1);
+      else if (e.key === "ArrowLeft") L.step(-1);
+      else if (e.key === "Enter") L.review(true);
+      else if (e.key === "Delete" || e.key === "Backspace") L.review(false);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [owner]);
+  const pick = (key: string, tp?: number) => {
+    setActiveReview(owner);
+    setCur(key);
+    props.onGoto(key, tp);
+  };
+
   return (
     <Card
       title={<>{t("Verlauf (Follow-up)")}</>}
       persistKey="tumor-followup"
       defaultOpen={false}
-      info={t("Vergleicht 2 bis 4 Zeitpunkte: die im Basiszeitpunkt bestätigten Läsionen werden über die Registrierung nachverfolgt, Folgezeitpunkte mit derselben Methode segmentiert; neue Läsionen müssen bestätigt werden. Bericht mit Volumen (MTV), SUV, TLG, TMTV je Läsion, Organ und Zeitpunkt sowie einer orientierenden PERCIST-ähnlichen Einstufung.")}
+      info={t("Ein Klick: Folge-CTs werden auf das Basis-CT registriert (die PETs wandern mit), Organe und Läsionen aller Zeitpunkte segmentiert und die Läsionen über die Zeitpunkte zugeordnet. Danach jede Läsion in einer gemeinsamen Liste prüfen. Bericht mit Volumen (MTV), SUV, TLG, TMTV je Läsion, Organ und Zeitpunkt und einer orientierenden PERCIST-ähnlichen Einstufung; mit nur einem Zeitpunkt als Ausgangsbefund.")}
       status={props.running ? { text: t("läuft"), tone: "run" } : r ? { text: t("{n} Zeitpunkte", { n: r.timepoints.length }), tone: "ok" } : null}
     >
-      {chosen.map((id, k) => (
-        <div key={k}>
-          <div style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
-            <label className="field" style={{ flex: 1, minWidth: 0 }}>
-              {k === 0 ? t("Basis (T1)") : t("Zeitpunkt T{n}", { n: k + 1 })}
-              <select value={id} disabled={props.running} onChange={(e) => setAt(k, e.target.value)} style={{ width: "100%" }} title={props.pets.find((p) => p.id === id)?.label}>
-                {props.pets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {t(p.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {k >= 2 && (
-              <button className="icon-btn small" title={t("Zeitpunkt entfernen")} disabled={props.running} onClick={() => setIds(chosen.filter((_, j) => j !== k))}>
-                −
-              </button>
-            )}
-          </div>
-          {k > 0 && baseId && props.unregistered(baseId, id) && <p className="tool-hint">{t("Nicht zur Basis registriert? Zuordnung nutzt die aktuelle Lage – ggf. zuerst koregistrieren.")}</p>}
+      {chosen.map((x, k) => (
+        <div key={k} style={{ display: "flex", gap: 6, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <label className="field" style={{ flex: "1 1 140px", minWidth: 0 }}>
+            {k === 0 ? t("Basis (T1) – PET") : t("T{n} – PET", { n: k + 1 })}
+            <select value={x.petId} disabled={props.running} onChange={(e) => setAt(k, { petId: e.target.value, ctId: props.ctFor(e.target.value) })} style={{ width: "100%" }} title={props.pets.find((p) => p.id === x.petId)?.label}>
+              {props.pets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {t(p.label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field" style={{ flex: "1 1 140px", minWidth: 0 }}>
+            {t("CT")}
+            <select value={x.ctId ?? ""} disabled={props.running} onChange={(e) => setAt(k, { ctId: e.target.value || null })} style={{ width: "100%" }} title={props.cts.find((c) => c.id === x.ctId)?.label}>
+              <option value="">{t("ohne CT")}</option>
+              {props.cts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {t(c.label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {k >= 1 && (
+            <button className="icon-btn small" title={t("Zeitpunkt entfernen")} disabled={props.running} onClick={() => setTps(chosen.filter((_, j) => j !== k))}>
+              −
+            </button>
+          )}
         </div>
       ))}
       {chosen.length < MAX_TP && props.pets.length > chosen.length && (
-        <button className="secondary-btn" disabled={props.running} onClick={() => setIds([...chosen, props.pets.find((p) => !chosen.includes(p.id))!.id])}>
+        <button
+          className="secondary-btn"
+          disabled={props.running}
+          onClick={() => {
+            const p = props.pets.find((q) => !chosen.some((c) => c.petId === q.id))!.id;
+            setTps([...chosen, { petId: p, ctId: props.ctFor(p) }]);
+          }}
+        >
           {t("+ Zeitpunkt (max. 4)")}
         </button>
       )}
       {!distinct && <p className="tool-hint">{t("Jeder Zeitpunkt braucht ein eigenes PET.")}</p>}
-      {base && !base.segmented && <p className="tool-hint">{t("Basis zuerst in der Karte „Tumorlast“ segmentieren und die Läsionen bestätigen (✓).")}</p>}
-      {base?.segmented && base.confirmed === 0 && <p className="tool-hint">{t("In der Basis ist noch keine Läsion bestätigt (✓) – nur bestätigte Läsionen werden nachverfolgt.")}</p>}
+      {chosen.length > 1 && chosen.some((x) => !x.ctId) && <p className="tool-hint">{t("Ohne CT keine automatische Registrierung und Organkarte – die Zuordnung nutzt dann die aktuelle Lage.")}</p>}
+      <p className="tool-hint">
+        {t("Schwelle (aus Karte „Tumorlast“)")}: <b>{props.methodLabel ?? t("keine gültige Schwelle")}</b>
+      </p>
       <label className="field">
         {t("Maximaler Abstand für die Zuordnung (mm)")}
         <input value={maxMm} disabled={props.running} onChange={(e) => setMaxMm(e.target.value)} />
       </label>
-      <button className="primary-btn" disabled={!canRun} onClick={() => props.onRun(chosen, Number(maxMm.replace(",", ".")))}>
-        {t("Verlauf berechnen")}
-      </button>
+      <label className="check-row">
+        <input type="checkbox" checked={resegment} disabled={props.running} onChange={(e) => setResegment(e.target.checked)} />
+        {t("Läsionen neu segmentieren (Prüfentscheidungen gehen verloren)")}
+      </label>
+      <div className="button-row" style={{ flexWrap: "wrap" }}>
+        <button className="primary-btn" disabled={!canRun} onClick={() => props.onRun(chosen, Number(maxMm.replace(",", ".")), resegment)}>
+          {chosen.length > 1 ? t("Alles automatisch") : t("Ausgangsbefund erstellen")}
+        </button>
+        {props.running && (
+          <button className="secondary-btn" onClick={props.onCancel}>
+            {t("Abbrechen")}
+          </button>
+        )}
+      </div>
+      {props.steps.length > 0 && (
+        <ul style={{ listStyle: "none", padding: 0, margin: "4px 0" }}>
+          {props.steps.map((st) => (
+            <li key={st.key} className="tool-hint" data-state={st.state} style={{ margin: "1px 0" }}>
+              <span style={{ display: "inline-block", width: "1.4em" }}>{STEP_ICON[st.state]}</span>
+              {st.label}
+              {st.detail && <span style={{ opacity: 0.7 }}> · {st.detail}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {props.status && <p className="tool-hint">{props.status}</p>}
       {props.error && <div className="error-banner">{props.error}</div>}
 
-      {props.pending.length > 0 && (
-        <>
-          <h4 className="subheading">{t("Neue Läsionen prüfen ({n})", { n: props.pending.length })}</h4>
-          {props.pending.map((p) => (
-            <div key={`${p.entryId}:${p.lesionId}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 0" }}>
-              <button className="link-btn" style={{ whiteSpace: "nowrap" }} title={t("Fadenkreuz zur Läsion")} onClick={() => props.onGoto(p.key, p.tp)}>
-                {p.key}
+      {list.length > 0 && (
+        <div className="review-box" ref={listRef} onPointerDown={() => setActiveReview(owner)}>
+          <div className="review-head">
+            <strong>{t("Läsionen prüfen")}</strong>
+            <span>{t("{x} von {y} geprüft", { x: list.length - open.length, y: list.length })}</span>
+          </div>
+          {current && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <button className="icon-btn small" title={t("Vorherige Läsion (←)")} onClick={() => step(-1)}>
+                ◀
               </button>
-              <span className="tool-hint" style={{ flex: 1, minWidth: 0, margin: 0 }}>
-                {p.label}
+              <span style={{ flex: "1 1 120px", minWidth: 0 }}>
+                <b>{current.key}</b> {locationOf(current)}
+                {!current.unconfirmed && " ✓"}
               </span>
-              <button className="icon-btn small" style={{ marginBottom: 0, flex: "none" }} title={t("Läsion bestätigen")} aria-label={t("Läsion bestätigen")} onClick={() => props.onReview(p, true)}>
+              <button className="icon-btn small" title={t("Bestätigen (Enter) – gilt für alle Zeitpunkte")} aria-label={t("Läsion bestätigen")} onClick={() => review(true)}>
                 ✓
               </button>
-              <button className="icon-btn small" style={{ marginBottom: 0, flex: "none" }} title={t("Läsion verwerfen")} aria-label={t("Läsion verwerfen")} onClick={() => props.onReview(p, false)}>
+              <button className="icon-btn small" title={t("Verwerfen (Entf) – gilt für alle Zeitpunkte")} aria-label={t("Läsion verwerfen")} onClick={() => review(false)}>
                 ✗
               </button>
+              <button className="icon-btn small" title={t("Nächste Läsion (→)")} onClick={() => step(1)}>
+                ▶
+              </button>
             </div>
-          ))}
-        </>
+          )}
+          <div style={{ maxHeight: 220, overflowY: "auto" }}>
+            <table className="region-table">
+              <thead>
+                <tr>
+                  <th>{t("Läsion")}</th>
+                  {(r?.timepoints ?? []).map((_, k) => (
+                    <th key={k}>T{k + 1}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((x) => (
+                  <tr key={x.key} className={`clickable${x.key === current?.key ? " focus-row" : ""}`} onClick={() => pick(x.key)}>
+                    <td>
+                      <span className="review-cell">{x.unconfirmed ? "·" : "✓"}</span> {x.key}
+                      {x.organMismatch && <span title={t("Organ zwischen den Zeitpunkten verschieden")}> ⚠</span>}
+                      <div className="tool-hint" style={{ margin: 0, whiteSpace: "normal" }}>
+                        {locationOf(x)}
+                      </div>
+                    </td>
+                    {x.values.map((v, k) => (
+                      <td
+                        key={k}
+                        title={t(STATUS_LABEL[x.status[k]])}
+                        style={x.status[k] === "notDelineable" ? { opacity: 0.6 } : undefined}
+                        onClick={(e) => {
+                          if (!v || x.status[k] === "notDelineable") return;
+                          e.stopPropagation();
+                          pick(x.key, k);
+                        }}
+                      >
+                        {v ? (x.status[k] === "notDelineable" ? t("n. a.") : `${f(v.volumeMl)} ml`) : "–"}
+                        {v && <div className="tool-hint" style={{ margin: 0 }}>SUV {f(v.suvMax, 1)}</div>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="tool-hint">{t("← → blättern, Enter bestätigen, Entf verwerfen; Klick auf einen Wert zeigt die Läsion in diesem Zeitpunkt. Gezählt werden nur bestätigte Läsionen.")}</p>
+        </div>
       )}
 
       {r && (
@@ -205,74 +342,13 @@ export function FollowupCard(props: FollowupCardProps) {
             </>
           )}
 
-          <h4 className="subheading">{t("Läsionen")}</h4>
-          <BigTable title={t("Läsionsverlauf – Läsionen")} onCsv={props.onCsv}>
-            <table className="region-table">
-              <thead>
-                <tr>
-                  <th>{t("Läsion")}</th>
-                  {r.timepoints.map((_, k) => (
-                    <th key={k}>T{k + 1}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {r.tracks
-                  .filter((x) => !x.unconfirmed)
-                  .map((x) => (
-                    <tr key={x.key}>
-                      <td>
-                        <button className="link-btn" onClick={() => props.onGoto(x.key, x.start)}>
-                          {x.key}
-                        </button>
-                        {x.organMismatch && <span title={t("Organ zwischen den Zeitpunkten verschieden")}> ⚠</span>}
-                        <div className="tool-hint" style={{ margin: 0, whiteSpace: "normal" }}>
-                          {locationOf(x)}
-                        </div>
-                      </td>
-                      {x.values.map((v, k) => (
-                        <td key={k} title={t(STATUS_LABEL[x.status[k]])} style={x.status[k] === "notDelineable" ? { opacity: 0.6 } : undefined}>
-                          {v ? (x.status[k] === "notDelineable" ? t("n. a.") : `${f(v.volumeMl)} ml`) : "–"}
-                          {v && <div className="tool-hint" style={{ margin: 0 }}>SUV {f(v.suvMax, 1)}</div>}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </BigTable>
-          <p className="tool-hint">{t("B = bestätigte Basisläsion, N = neue Läsion; je Zeitpunkt Volumen (MTV) und SUVmax; „n. a.“ = nicht mehr abgrenzbar (SUV im übertragenen Basis-VOI).")}</p>
-
-          {r.timepoints.length > 1 && (
-            <>
-              <h4 className="subheading">{t("Bewertung (orientierend)")}</h4>
-              {followupSummary(r).map((x, k) => (
-                <p key={k}>
-                  <b>{x}</b>
-                </p>
-              ))}
-            </>
-          )}
-          <div className="button-row" style={{ flexWrap: "wrap" }}>
-            <button className="secondary-btn" title={t("Läsionstabelle mit Summen und Bewertung für Word, Pages oder LibreOffice")} onClick={() => void copy(true, true, t("Tabelle und Bewertung kopiert"))}>
-              {t("Tabelle + Bewertung kopieren")}
-            </button>
-            <button className="secondary-btn" onClick={() => void copy(true, false, t("Tabelle kopiert"))}>
-              {t("Tabelle kopieren")}
-            </button>
-            <button className="secondary-btn" onClick={() => void copy(false, true, t("Bewertung kopiert"))}>
-              {t("Bewertung kopieren")}
-            </button>
-          </div>
-          {copied && <p className="tool-hint">{copied}</p>}
-          <div className="button-row" style={{ flexWrap: "wrap" }}>
-            <button className="secondary-btn" onClick={props.onShowReport}>
-              {t("Bericht anzeigen")}
-            </button>
-            <button className="secondary-btn" onClick={props.onCsv}>
-              CSV
-            </button>
-          </div>
+          <h4 className="subheading">{t("Bewertung (orientierend)")}</h4>
+          {followupSummary(r).map((x, k) => (
+            <p key={k}>
+              <b>{x}</b>
+            </p>
+          ))}
+          <ReportActions report={r} onShowReport={props.onShowReport} onCsv={props.onCsv} />
         </>
       )}
     </Card>

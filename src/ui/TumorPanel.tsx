@@ -5,8 +5,10 @@ import { InfoText } from "./Info";
 import { formatValue } from "../components/format";
 import type { TumorBurden } from "../tumor/metrics";
 import { EXCLUSION_PRESETS } from "../tumor/organs";
-import type { Lesion, ThresholdMethod } from "../tumor/segment";
+import { type Lesion, type ThresholdMethod, describeMethod } from "../tumor/segment";
 import type { Option } from "./NormalizationPanel";
+import { activeReview, setActiveReview } from "./reviewFocus";
+import type { ReactNode } from "react";
 
 import { t, tk } from "../i18n";
 export type TumorMode = "none" | "pick" | "add" | "erase";
@@ -38,7 +40,20 @@ const RAW_PRESETS: { id: PresetId; label: string }[] = [
   { id: "custom", label: tk("Eigene Schwelle") },
 ];
 
+/** Threshold chosen in the card, for the automatic follow-up: a ready method, or the liver factors (the liver
+ *  reference then comes from each time point's organ map). */
+export interface TumorMethodSpec {
+  method: ThresholdMethod | null;
+  liver?: { a: number; b: number };
+  minVolumeMl: number;
+  label: string;
+}
+
 export interface TumorPanelProps {
+  /** Reports the currently chosen threshold (also before running). */
+  onMethodChange?: (spec: TumorMethodSpec) => void;
+  /** Report actions for the baseline finding (copy, show, CSV), shown under the result. */
+  report?: ReactNode;
   targets: Option[];
   targetId: string | null;
   onTargetChange: (id: string) => void;
@@ -136,6 +151,17 @@ export function TumorPanel(props: TumorPanelProps) {
   };
   const m = method();
   const b = props.burden;
+  const presetLabel = t(presets.find((p) => p.id === active)?.label ?? "");
+  const onMethodChange = props.onMethodChange;
+  const specKey = JSON.stringify([m, active, liverA, liverB, minMl, presetLabel]);
+  useEffect(() => {
+    onMethodChange?.({
+      method: m,
+      liver: active === "liver" ? { a: num(liverA), b: num(liverB) } : undefined,
+      minVolumeMl: Math.max(0, num(minMl) || 0),
+      label: active === "liver" ? t("Leber: {a} × Mittel + {b} × SD", { a: liverA, b: liverB }) : m ? describeMethod(m) : presetLabel,
+    });
+  }, [specKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -351,6 +377,7 @@ export function TumorPanel(props: TumorPanelProps) {
                   ? t("Ziehen entfernt Voxel aus den Läsionen.")
                   : t("Ausgeschlossene Läsionen werden nicht angezeigt und nicht gezählt.")}
           </p>
+          {props.report}
           <ReviewBox lesions={props.lesions} focusId={props.focusId} onGoto={props.onGoto} onReview={props.onReview} onCleanup={props.onCleanup} />
           <div className="button-row">
             <button className="secondary-btn" onClick={props.onExportCsv}>
@@ -425,6 +452,7 @@ function ReviewBox({
   onReview: (id: number, include: boolean) => void;
   onCleanup: () => void;
 }) {
+  const [owner] = useState(() => Symbol("tumor-review"));
   const ref = useRef<HTMLDivElement>(null);
   const sorted = [...lesions].sort((a, b) => b.suvMax - a.suvMax);
   const idx = sorted.findIndex((l) => l.id === focusId);
@@ -444,6 +472,7 @@ function ReviewBox({
     const onKey = (e: KeyboardEvent) => {
       // Only while this panel is visible, no modifier, and not typing in a field.
       if (!ref.current?.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (activeReview() !== null && activeReview() !== owner) return;
       const t = e.target as HTMLElement;
       if (t.closest("input, select, textarea, [contenteditable=true]")) return;
       // Enter on a focused button already clicks it (e.g. "Bestätigen" again for the next lesion).
@@ -458,11 +487,11 @@ function ReviewBox({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [owner]);
 
   if (!lesions.length) return null;
   return (
-    <div className="review-box" ref={ref}>
+    <div className="review-box" ref={ref} onPointerDown={() => setActiveReview(owner)}>
       <div className="review-head">
         <strong>{t("Durchsehen")}</strong>
         <span>

@@ -70,16 +70,22 @@ describe("trackLesions", () => {
     expect(totals(tracks, 1, (t) => t.organ === "liver").lesions).toBe(1);
     expect(organsOf(tracks)).toEqual(["bone", "liver", "lung"]);
     expect(pctChange(10, 5)).toBe(-50);
-    // Unconfirmed new lesions do not count.
+    // Tracks with an unreviewed lesion at any time point do not count (✓/✗ applies to the whole track).
     const u1 = timepoint("u1", [{ ...A, r: 2, v: 6 }, { ...C, r: 3, v: 9 }], 3, false);
     const t = trackLesions([t0, u1], 20);
-    expect(totals(t, 1).lesions).toBe(1);
+    expect(t.filter((x) => x.unconfirmed)).toHaveLength(2); // the liver lesion (tracked) and the new bone lesion
+    expect(totals(t, 1).lesions).toBe(0);
     expect(totals(t, 1).newUnconfirmed).toBe(1);
+    expect(totals(t, 0).lesions).toBe(1); // B2 was confirmed at baseline and is not delineable later
+    expect(t.find((x) => x.key.startsWith("B") && x.status[1] === "tracked")!.members).toHaveLength(2);
   });
 
-  it("tracks only lesions confirmed at baseline", () => {
+  it("tracks unreviewed baseline lesions but does not count them", () => {
     const unconfirmedBase = timepoint("b", [{ ...A, r: 4, v: 10 }], 0, false);
-    expect(trackLesions([unconfirmedBase, t1], 20).filter((t) => t.key.startsWith("B"))).toHaveLength(0);
+    const tr = trackLesions([unconfirmedBase, t1], 20);
+    expect(tr.filter((x) => x.key.startsWith("B"))).toHaveLength(1);
+    expect(tr.find((x) => x.key.startsWith("B"))!.unconfirmed).toBe(true);
+    expect(totals(tr, 0).lesions).toBe(0);
   });
 });
 
@@ -142,5 +148,20 @@ describe("anatomical location", () => {
     expect(describeLocation(ix, [30, 30, 25])).toBe("vertebra T8");
     // Soft tissue 10 mm left of the vertebra, at its level.
     expect(describeLocation(ix, [50, 30, 25])).toBe("nahe vertebra T8 · Höhe T8 · links");
+  });
+});
+
+describe("single time point report", () => {
+  it("states the baseline finding with PERCIST measurability", async () => {
+    const { buildFollowupReport, followupSummary } = await import("./followupReport");
+    const A = { c: [10, 10, 10] as [number, number, number], organ: "liver" };
+    const t0 = timepoint("t0", [{ ...A, r: 4, v: 10 }]);
+    const meta = { timepoints: [{ label: "PET", date: "01.01.2026" }], method: "SUV ≥ 4", maxMm: 20, tlgLabel: "TLG", percist: [null] };
+    const yes = buildFollowupReport(trackLesions([t0], 20), { ...meta, baseline: { peak: 8, unit: "SUL", liver: { mean: 2, sd: 0.3 } } });
+    expect(followupSummary(yes)[0]).toBe("T1 (01.01.2026): Ausgangsbefund – messbare Erkrankung: ja (SULpeak 8,00; Schwelle 1,5 × Leber + 2 SD = 3,60)");
+    const no = buildFollowupReport(trackLesions([t0], 20), { ...meta, baseline: { peak: 3, unit: "SUV", liver: { mean: 2, sd: 0.3 } } });
+    expect(followupSummary(no)[0]).toContain("messbare Erkrankung: nein");
+    const open = buildFollowupReport(trackLesions([timepoint("u", [{ ...A, r: 4, v: 10 }], 0, false)], 20), { ...meta, baseline: { peak: NaN, unit: "SUV" } });
+    expect(followupSummary(open).at(-1)).toContain("1 Läsion(en) noch nicht geprüft");
   });
 });

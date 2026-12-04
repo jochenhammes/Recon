@@ -932,29 +932,48 @@ fast vollständiges Versagen).
 
 ### Verlauf (Follow-up)
 
-Karte **Verlauf (Follow-up)** unter der Tumorlast-Karte: Vergleich von **2 (Standard) bis 4 Zeitpunkten**.
+Karte **Verlauf (Follow-up)** unter der Tumorlast-Karte: automatischer Ablauf für **1 bis 4 PET/CT-Zeitpunkte**
+(Standard 2) mit einer gemeinsamen Prüfliste.
 
-1. **Basis vorbereiten**: Das Basis-PET in der Tumorlast-Karte segmentieren und die Läsionen **bestätigen (✓)**.
-   Nachverfolgt werden nur bestätigte Läsionen.
-2. **Folgezeitpunkte registrieren**: Die PETs der Folgezeitpunkte auf die Basis koregistrieren (Bereich
-   *Koregistrierung*, z. B. über die CTs). Die Zuordnung der Läsionen nutzt die aktuelle Lage; die Karte weist auf
-   nicht registrierte Zeitpunkte hin.
-3. **Zeitpunkte wählen**: *Basis (T1)* und *Zeitpunkt T2* sind vorausgewählt (Basis = PET der Tumorlast-Karte, T2 =
-   jüngstes andere PET); mit *+ Zeitpunkt* bis zu 4. *Maximaler Abstand für die Zuordnung* (Standard 20 mm).
-4. **Verlauf berechnen**: Jeder Folgezeitpunkt wird mit **derselben Methode** wie die Basis segmentiert (leberbasierte
-   Schwelle mit der Leberreferenz des jeweiligen Zeitpunkts, wenn eine CT-Organkarte vorliegt). Organzuordnung und
-   physiologischer Ausschluss nutzen die Organkarte derselben Aufnahme, sonst die der Tumorlast-Karte.
-   - **nachverfolgt**: Läsion im Folgezeitpunkt wiedergefunden (Schwerpunkte im gemeinsamen Raum, optimale Zuordnung).
-   - **nicht mehr abgrenzbar**: nicht wiedergefunden; SUVmax/peak/mean werden im übertragenen Basis-VOI gemessen
-     (kein Volumen).
-   - **neu**: Läsion ohne Partner. Neue Läsionen erscheinen unter *Neue Läsionen prüfen* und zählen erst nach
-     Bestätigung (✓); der Name springt mit dem Fadenkreuz hin.
+1. **Schwelle wählen**: in der Tumorlast-Karte (z. B. *SUV ≥ 4,0*, *41 % SUVmax* oder die Leber-Schwelle). Die
+   Verlaufskarte zeigt die gewählte Schwelle an und verwendet sie für alle Zeitpunkte.
+2. **Zeitpunkte wählen**: je Zeitpunkt **PET** und **CT** (mit Datum aus dem Header). Vorausgewählt sind das PET der
+   Tumorlast-Karte als *Basis (T1)* und das jüngste andere PET als T2; das CT wird automatisch zugeordnet (gleiche
+   FrameOfReference, sonst gleiche Studie, sonst Aufnahme am selben Tag). Mit *+ Zeitpunkt* bis zu 4, mit − entfernen.
+   *Maximaler Abstand für die Zuordnung* (Standard 20 mm).
+3. **Alles automatisch** (bei einem Zeitpunkt: *Ausgangsbefund erstellen*). Die Schritte erscheinen als Liste
+   (○ offen, ◐ läuft, ✓ fertig, – übersprungen, ✗ Fehler) und lassen sich *abbrechen*:
+   1. Das Basis-CT wird Basis der Ansicht; jedes Folge-CT wird **rigide auf das Basis-CT registriert** (Grobsuche,
+      NCC). Das PET desselben Zeitpunkts wandert mit. Die Lage lässt sich im Viewer prüfen und im Bereich
+      *Koregistrierung* korrigieren.
+   2. **Organsegmentierung** jedes CTs ohne Organkarte (Modell und Rechenweg wie in der Karte CT-Organsegmentierung).
+   3. **Läsionssegmentierung** aller Zeitpunkte mit der Schwelle der Tumorlast-Karte; die Leber-Schwelle nimmt die
+      Leberreferenz aus der Organkarte des jeweiligen Zeitpunkts. Organzuordnung, physiologischer Ausschluss und
+      Lokalisation nutzen ebenfalls diese Organkarte. Das Basis-Ergebnis erscheint auch in der Tumorlast-Karte.
+   4. **Zuordnung** der Läsionen über die Zeitpunkte (Schwerpunkte im gemeinsamen Raum, optimale Zuordnung):
+      - **nachverfolgt**: Läsion im Folgezeitpunkt wiedergefunden.
+      - **nicht mehr abgrenzbar** („n. a.“): nicht wiedergefunden; SUVmax/peak/mean werden im übertragenen VOI
+        gemessen (kein Volumen).
+      - **neu**: Läsion ohne Partner in einem früheren Zeitpunkt.
+
+   Ein erneuter Klick setzt fort und überspringt Erledigtes (registrierte CTs, vorhandene Organkarten, unveränderte
+   Läsionen samt Prüfentscheidungen). *Läsionen neu segmentieren* erzwingt die Segmentierung erneut.
+4. **Läsionen prüfen**: eine Zeile je Läsion über alle Zeitpunkte (Nummer, Lokalisation, Volumen und SUVmax je
+   Zeitpunkt), die heißesten zuerst. ◀ ▶ bzw. **← →** springen mit dem Fadenkreuz zur Läsion und blenden das PET des
+   jeweiligen Zeitpunkts ein; ein Klick auf einen Wert zeigt die Läsion in genau diesem Zeitpunkt. **✓ / Enter**
+   bestätigt, **✗ / Entf** verwirft – jeweils für alle Zeitpunkte der Läsion – und springt zur nächsten offenen.
+   Die Tasten wirken auf die zuletzt benutzte Liste (diese oder die der Tumorlast-Karte). Gezählt werden nur
+   bestätigte Läsionen; Bestätigungen aus der Tumorlast-Karte gelten weiter. B = Läsion seit der Basis,
+   N2 = neu ab T2 usw.
 5. **Bericht**: *Gesamt je Zeitpunkt* (Anzahl, TMTV, TLG, höchster SUVpeak, neue Läsionen, Änderung zur Basis in %,
-   nach Organ, wenn Organzuordnungen vorliegen), *Läsionen* (Volumen = MTV und SUVmax je Zeitpunkt), *Bericht anzeigen*
-   (HTML, drucken/PDF; zusätzlich Knochen/Weichteil, SUVpeak und TLG je Läsion) und *CSV*.
+   nach Organ, wenn Organzuordnungen vorliegen), *Bericht anzeigen* (HTML, drucken/PDF; zusätzlich Knochen/Weichteil,
+   SUVpeak und TLG je Läsion) und *CSV*. Noch nicht geprüfte Läsionen werden als Hinweis genannt.
    - **Lokalisation** je Läsion aus der CT-Organkarte: das Organ bzw. die Struktur, in der sie liegt (z. B. „liver“,
      „vertebra T8“); außerhalb segmentierter Strukturen (z. B. Lymphknoten) die nächstgelegene Struktur, die
      Wirbelhöhe und die Seite, z. B. „nahe aorta · Höhe T8 · links“. Ohne Organkarte „–“.
+   - **Ausgangsbefund** bei nur einem Zeitpunkt – auch direkt in der Tumorlast-Karte unter dem Ergebnis: Tabelle,
+     Summen und die Zeile „T1 (Datum): Ausgangsbefund – messbare Erkrankung: ja/nein (SULpeak x; Schwelle
+     1,5 × Leber + 2 SD = y)“. Ohne Leberreferenz „nicht beurteilbar“.
    - **Bewertung (orientierend)** je Folgezeitpunkt als Kategorie: *complete metabolic response* (CMR), *partial
      metabolic response* (PMR), *stable metabolic disease* (SMD) oder *progressive metabolic disease* (PMD), mit kurzem
      Grund (z. B. „bestätigte neue Läsion“, „SULpeak −35 %“).

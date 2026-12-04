@@ -51,8 +51,10 @@ export interface Track {
   values: (LesionValues | null)[];
   /** Organ differs between time points (assignment worth checking). */
   organMismatch?: boolean;
-  /** Lesion of a later time point not yet confirmed by the reader (does not count). */
+  /** Not yet confirmed by the reader at every time point where it was segmented (does not count). */
   unconfirmed?: boolean;
+  /** Segmented lesions of the track: time point index and lesion id (✓/✗ applies to all of them). */
+  members: { tp: number; lesionId: number }[];
 }
 
 const worldCentroid = (tp: FollowupTimepoint, l: Lesion): Vec3 => applyMat4(tp.matrix, l.centroid);
@@ -109,14 +111,15 @@ const valuesOf = (l: Lesion, distMm?: number): LesionValues => ({
 const confirmed = (l: Lesion) => l.included && l.reviewed === true;
 
 /**
- * Tracks the confirmed baseline lesions (time point 0) through the later time points. Each time point is matched
+ * Tracks the included baseline lesions (time point 0) through the later time points. Each time point is matched
  * against the latest known position of every track (Hungarian assignment, at most `maxMm`); included lesions of a
- * later time point without a partner start a new track ("new"; unconfirmed until reviewed).
+ * later time point without a partner start a new track ("new"). A track counts once the reader confirmed its lesions
+ * at every time point where they were segmented; rejected lesions are not included and drop out.
  */
 export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
   const n = tps.length;
   const base = tps[0];
-  const tracks: (Track & { pos: Vec3; last: { tp: number; lesionId: number } })[] = base.lesions.filter(confirmed).map((l) => ({
+  const tracks: (Track & { pos: Vec3; last: { tp: number; lesionId: number } })[] = base.lesions.filter((l) => l.included).map((l) => ({
     key: `B${l.id}`,
     organ: l.organ || undefined,
     bone: l.bone,
@@ -124,6 +127,7 @@ export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
     start: 0,
     status: Array.from({ length: n }, (_, k) => (k === 0 ? "baseline" : "absent")) as TrackStatus[],
     values: Array.from({ length: n }, (_, k) => (k === 0 ? valuesOf(l) : null)),
+    members: [{ tp: 0, lesionId: l.id }],
     pos: worldCentroid(base, l),
     last: { tp: 0, lesionId: l.id },
   }));
@@ -144,6 +148,7 @@ export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
         if (l.organ && t.organ && l.organ !== t.organ) t.organMismatch = true;
         if (!t.organ && l.organ) t.organ = l.organ;
         if (!t.location && l.location) t.location = l.location;
+        t.members.push({ tp: k, lesionId: l.id });
         t.pos = worldCentroid(tp, l);
         t.last = { tp: k, lesionId: l.id };
       } else {
@@ -162,13 +167,14 @@ export function trackLesions(tps: FollowupTimepoint[], maxMm = 20): Track[] {
         start: k,
         status: Array.from({ length: n }, (_, j) => (j === k ? "new" : "absent")) as TrackStatus[],
         values: Array.from({ length: n }, (_, j) => (j === k ? valuesOf(l) : null)),
-        unconfirmed: !confirmed(l),
+        members: [{ tp: k, lesionId: l.id }],
         pos: worldCentroid(tp, l),
         last: { tp: k, lesionId: l.id },
       });
     }
   }
-  return tracks.map(({ pos: _p, last: _l, ...t }) => t);
+  const lesionOf = (m: { tp: number; lesionId: number }) => tps[m.tp].lesions.find((l) => l.id === m.lesionId);
+  return tracks.map(({ pos: _p, last: _l, ...t }) => ({ ...t, unconfirmed: !t.members.every((m) => { const l = lesionOf(m); return !!l && confirmed(l); }) }));
 }
 
 export interface Totals {

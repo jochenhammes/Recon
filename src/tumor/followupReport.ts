@@ -1,7 +1,7 @@
 import { csvText, csvWithInfo } from "../core/csv";
 import { t, tk } from "../i18n";
 import { type Totals, type Track, organsOf, pctChange, totals } from "./followup";
-import type { PercistResult } from "./percist";
+import { type LiverRef, type PercistResult, measurable } from "./percist";
 
 /** Everything the follow-up card, the CSV and the HTML report show, computed once from the tracks. */
 export interface FollowupReport {
@@ -13,6 +13,10 @@ export interface FollowupReport {
   organs: { organ: string; totals: Totals[] }[];
   /** Per follow-up time point (index ≥ 1); null at baseline. */
   percist: ({ result: PercistResult; baseline: number; followup: number; unit: "SUL" | "SUV" } | null)[];
+  /** Hottest lesion at the first time point (SULpeak, or SUVpeak without height/sex) and its liver reference (same unit). */
+  baseline?: { peak: number; unit: "SUL" | "SUV"; liver?: LiverRef };
+  /** Lesions not yet reviewed (not in the sums). */
+  openCount: number;
   method: string;
   maxMm: number;
   tlgLabel: string;
@@ -22,13 +26,14 @@ export interface FollowupReport {
 
 export function buildFollowupReport(
   tracks: Track[],
-  meta: Omit<FollowupReport, "tracks" | "all" | "bone" | "soft" | "organs" | "percist" | "created"> & { percist: FollowupReport["percist"] },
+  meta: Omit<FollowupReport, "tracks" | "all" | "bone" | "soft" | "organs" | "percist" | "created" | "openCount"> & { percist: FollowupReport["percist"] },
 ): FollowupReport {
   const n = meta.timepoints.length;
   const per = (f?: (t: Track) => boolean) => Array.from({ length: n }, (_, k) => totals(tracks, k, f));
   return {
     ...meta,
     tracks,
+    openCount: tracks.filter((x) => x.unconfirmed).length,
     all: per(),
     bone: per((x) => !!x.bone),
     soft: per((x) => !x.bone),
@@ -119,7 +124,7 @@ export function followupHtml(r: FollowupReport): string {
   const percistRows = r.percist
     .map((p, k) => (p ? `<tr><td>T${k + 1} ${esc(t("vs."))} T1</td><td><b>${p.result.category}</b></td><td>${f(p.baseline)} → ${f(p.followup)} ${p.unit}peak</td><td>${pct(p.result.changePct)} (${f(p.result.changeAbs)})</td><td>${esc(p.result.notes.map((x) => t(x)).join("; ") || "–")}</td></tr>` : ""))
     .join("");
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(t("Läsionsverlauf"))}${r.patientId ? ` ${esc(r.patientId)}` : ""}</title>
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(n > 1 ? t("Läsionsverlauf") : t("Läsionsbefund"))}${r.patientId ? ` ${esc(r.patientId)}` : ""}</title>
 <style>
 body{font:12px/1.45 system-ui,sans-serif;color:#111;max-width:1100px;margin:24px auto;padding:0 16px}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px;border-bottom:1px solid #ccc}
@@ -127,10 +132,10 @@ table{border-collapse:collapse;margin:4px 0}td,th{border:1px solid #ccc;padding:
 .muted{color:#666}.warn{border:1px solid #e0a800;background:#fff8e1;padding:6px 10px;margin:10px 0}
 @media print{body{margin:0}}
 </style></head><body>
-<h1>${esc(t("Läsionsverlauf"))}${r.patientId ? ` · ${esc(r.patientId)}` : ""}</h1>
-<p class="muted">${esc(t("Erstellt {v} mit Recon Studio", { v: r.created.toLocaleString("de-DE") }))} · ${esc(r.method)} · ${esc(t("Zuordnung bis {v} mm", { v: r.maxMm }))}</p>
+<h1>${esc(n > 1 ? t("Läsionsverlauf") : t("Läsionsbefund"))}${r.patientId ? ` · ${esc(r.patientId)}` : ""}</h1>
+<p class="muted">${esc(t("Erstellt {v} mit Recon Studio", { v: r.created.toLocaleString("de-DE") }))} · ${esc(r.method)}${n > 1 ? ` · ${esc(t("Zuordnung bis {v} mm", { v: r.maxMm }))}` : ""}</p>
 <p class="warn">${esc(t("Forschungswerkzeug, kein zertifiziertes Medizinprodukt. Die PERCIST-ähnliche Einstufung ist orientierend und nicht validiert; sie ersetzt keine Befundung."))}</p>
-${n > 1 ? `<h2>${esc(t("Bewertung (orientierend)"))}</h2>${followupSummary(r).map((s) => `<p><b>${esc(s)}</b></p>`).join("")}` : ""}
+<h2>${esc(t("Bewertung (orientierend)"))}</h2>${followupSummary(r).map((s) => `<p><b>${esc(s)}</b></p>`).join("")}
 <h2>${esc(t("Gesamt je Zeitpunkt"))}</h2>
 <table><thead><tr>${th("")}${tpHead.map(th).join("")}</tr></thead><tbody>
 ${totalsRow(t("Läsionen"), r.all, (s) => s.lesions, 0)}
@@ -145,7 +150,7 @@ ${organRows}
 ${n > 1 ? `<h2>${esc(t("Einstufung (PERCIST-ähnlich, orientierend)"))}</h2><table><thead><tr>${[t("Vergleich"), t("Kategorie"), t("heißeste Läsion"), t("Änderung"), t("Hinweise")].map(th).join("")}</tr></thead><tbody>${percistRows}</tbody></table>` : ""}
 <h2>${esc(t("Läsionen"))}</h2>
 <table><thead><tr>${th(t("Läsion"))}${th(t("Lokalisation"))}${tpHead.map(th).join("")}</tr></thead><tbody>${lesionRows}</tbody></table>
-<p class="muted">${esc(t("B = im Basiszeitpunkt bestätigte Läsion, N = neue Läsion (erster Zeitpunkt). „nicht abgrenzbar“: im übertragenen Basis-VOI gemessen, kein Volumen. ⚠ = Organ zwischen den Zeitpunkten verschieden. Prozentangaben: Änderung zum ersten Zeitpunkt der Läsion."))}</p>
+${n > 1 ? `<p class="muted">${esc(t("B = im Basiszeitpunkt bestätigte Läsion, N = neue Läsion (erster Zeitpunkt). „nicht abgrenzbar“: im übertragenen Basis-VOI gemessen, kein Volumen. ⚠ = Organ zwischen den Zeitpunkten verschieden. Prozentangaben: Änderung zum ersten Zeitpunkt der Läsion."))}</p>` : ""}
 </body></html>`;
 }
 
@@ -163,12 +168,21 @@ export const CATEGORY_TEXT: Record<"CMR" | "PMR" | "SMD" | "PMD" | "NE", string>
 /** Overall assessment per follow-up time point compared with the baseline, e.g. "T2 vs. T1: stable metabolic disease (SMD)". */
 export function followupSummary(r: FollowupReport): string[] {
   const out: string[] = [];
+  if (r.timepoints.length === 1) {
+    // Single time point: baseline finding with PERCIST measurability (hottest lesion vs 1.5 × liver + 2 SD).
+    const b = r.baseline;
+    const peak = b && Number.isFinite(b.peak) ? `${b.unit}peak ${f(b.peak)}` : t("keine bestätigte Läsion");
+    const thr = b?.liver ? measurable(b.liver) : undefined;
+    const verdict = !b || !Number.isFinite(b.peak) ? t("messbare Erkrankung: nein") : thr === undefined ? t("messbare Erkrankung: nicht beurteilbar (keine Leberreferenz)") : b.peak >= thr ? t("messbare Erkrankung: ja") : t("messbare Erkrankung: nein");
+    out.push(`${tpName(r, 0)}: ${t("Ausgangsbefund")} – ${verdict} (${peak}${thr !== undefined ? `; ${t("Schwelle 1,5 × Leber + 2 SD = {v}", { v: f(thr) })}` : ""})`);
+  }
   for (let k = 1; k < r.timepoints.length; k++) {
     const p = r.percist[k];
     if (!p) continue;
     const reason = p.result.notes.length ? p.result.notes.map((x) => t(x)).join("; ") : Number.isFinite(p.result.changePct) ? `${p.unit}peak ${pct(p.result.changePct)}` : "";
     out.push(`${tpName(r, k)} ${t("vs.")} ${tpName(r, 0)}: ${t(CATEGORY_TEXT[p.result.category])} (${p.result.category}${reason ? `; ${reason}` : ""})`);
   }
+  if (r.openCount) out.push(t("Hinweis: {n} Läsion(en) noch nicht geprüft – nicht in Summen und Bewertung enthalten.", { n: r.openCount }));
   return out;
 }
 
