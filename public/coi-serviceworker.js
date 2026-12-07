@@ -2,6 +2,9 @@
 // Recon Studio: only documents and worker scripts get the COOP/COEP headers; all other requests (same-origin
 // data, the 66 MB model) bypass the service worker for full download speed.
 let coepCredentialless = false;
+// Recon Studio: Content Security Policy as HTTP header for documents and worker scripts; must equal src/security/csp.ts
+// (checked by src/security/csp.test.ts).
+const RECON_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'self' blob: data:; manifest-src 'self'";
 if (typeof window === 'undefined') {
     self.addEventListener("install", () => self.skipWaiting());
     self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -52,6 +55,9 @@ if (typeof window === 'undefined') {
                         newHeaders.set("Cross-Origin-Resource-Policy", "cross-origin");
                     }
                     newHeaders.set("Cross-Origin-Opener-Policy", "same-origin");
+                    if (new URL(r.url).origin === self.location.origin) {
+                        newHeaders.set("Content-Security-Policy", RECON_CSP);
+                    }
 
                     return new Response(response.body, {
                         status: response.status,

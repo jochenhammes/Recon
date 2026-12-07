@@ -1232,6 +1232,24 @@ Recon Studio ist ein privates, nicht-kommerzielles Projekt. Inhaltlich verantwor
 Vollständigkeit und Aktualität. Für Inhalte externer Links sind ausschließlich deren Betreiber verantwortlich; zum
 Zeitpunkt der Verlinkung waren keine Rechtsverstöße erkennbar.
 
+### Datensicherheit und Haftungsausschluss
+
+- **Lokale Verarbeitung:** Bilddaten werden nur im Arbeitsspeicher des Browsers verarbeitet und an keinen Server
+  übertragen.
+- **Content Security Policy:** Die App erlaubt dem Browser nur Verbindungen zur eigenen Adresse. Versucht Code, Daten
+  an eine andere Adresse zu senden (Anfrage, WebSocket, Bild, Formular), blockiert der Browser das – auch wenn der Code
+  verändert oder eingeschleust wäre. Die Policy steht im Seitenkopf und wird vom Service Worker zusätzlich als
+  HTTP-Header für Seite und Worker gesetzt.
+- **Keine Fremdinhalte:** keine Skripte, Schriften oder Bibliotheken von Drittanbietern oder CDNs; alles kommt aus dem
+  eigenen Programmpaket.
+- **Grenzen:** Browser-Erweiterungen mit weitreichenden Rechten, ein kompromittiertes Betriebssystem oder ein
+  kompromittierter Server, der die App selbst verändert ausliefert, liegen außerhalb dessen, was eine Webanwendung
+  verhindern kann. Für Patientendaten daher: eigenes Browserprofil ohne Erweiterungen und Betrieb einer geprüften
+  Version auf eigenem Server oder Rechner, auch offline ([docs/SELF-HOSTING.md](https://github.com/jochenhammes/Recon/blob/main/docs/SELF-HOSTING.md)).
+- **Haftungsausschluss:** Recon Studio ist ein Forschungswerkzeug und kein Medizinprodukt. Es wird ohne Gewähr und
+  ohne Haftung bereitgestellt (Apache License 2.0, Abschnitte 7 und 8). Absolute Sicherheit kann keine Software
+  garantieren; für den datenschutzgerechten Einsatz mit Patientendaten ist die nutzende Einrichtung verantwortlich.
+
 ### Datenschutzerklärung
 
 **1. Verantwortlicher**

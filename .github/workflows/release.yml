@@ -1,0 +1,47 @@
+name: Release package (self-hosting)
+
+# For every version tag (v*), the built static site is packed as recon-studio-<tag>.zip (folder Recon/) with a SHA-256
+# checksum and attached to a GitHub release. Institutions can host exactly this version themselves
+# (docs/SELF-HOSTING.md).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: mkdir -p dist/twct && cp dist/index.html dist/twct/index.html
+      - name: Pack
+        run: |
+          NAME="recon-studio-${GITHUB_REF_NAME}"
+          mkdir -p pkg && cp -r dist pkg/Recon
+          cp docs/SELF-HOSTING.md LICENSE NOTICE pkg/
+          (cd pkg && zip -qr "../${NAME}.zip" .)
+          sha256sum "${NAME}.zip" > "${NAME}.zip.sha256"
+          echo "NAME=${NAME}" >> "$GITHUB_ENV"
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Self-hosting package: see docs/SELF-HOSTING.md."
+          gh release upload "$GITHUB_REF_NAME" "${NAME}.zip" "${NAME}.zip.sha256" --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            ${{ env.NAME }}.zip
+            ${{ env.NAME }}.zip.sha256

@@ -71,6 +71,11 @@ behalten ihre eigenen Lizenzen (siehe unten).
 
 Forschungswerkzeug, kein zertifiziertes Medizinprodukt – nicht für Diagnose oder Therapieentscheidungen.
 
+**Datensicherheit:** Bilddaten verlassen den Browser nicht. Eine Content Security Policy lässt nur Verbindungen zum
+eigenen Server zu, sodass der Browser auch veränderten oder eingeschleusten Code an der Übertragung hindert. Für den
+Einsatz mit Patientendaten empfiehlt sich der Betrieb auf eigenem Server oder Rechner (geprüftes Release, auch offline)
+und ein eigenes Browserprofil ohne Erweiterungen: [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
+
 Impressum und Datenschutzerklärung: [Handbuch, Abschnitt 18](MANUAL.md#18-impressum-und-datenschutz) (auch in der App über „?“).
 
 ## Mitgelieferte Daten und Lizenzen
