@@ -29,6 +29,57 @@ Stand: 08.12.2026. Noch nicht begonnen.
   - CT-Normalisierung auf `spm12_Transm` bzw. `clinical_scct`, mit Test.
   - Die Masken lädt der Nutzer selbst, wie bei Centiloid (GAAIN-Bedingungen).
 
+## Stand der Literatur (Recherche 12/2026)
+
+Die Recherche war nicht systematisch: Wiley war nicht erreichbar, Kongressabstracts sind kaum erfasst. Vor der Einreichung PubMed sowie die AAIC- und HAI-Abstracts 2026/27 gezielt prüfen.
+
+- **Ergebnis:** Keine Arbeit gefunden, die eine PET-only- oder CT-basierte Route **auf der neuen CTR-Skala** gegen die MR-Standardmethode (SUVRStd) validiert.
+- **Villemagne et al. 2023** (CenTauRz, inzwischen abgelöst):
+  - verglich CapAIBL (PET-only) mit SPM (MRT): r = 0,99 im Meta Temporal ROI, Dice der Masken 0,75;
+  - nur als Nebenergebnis und auf der alten z-Skala.
+- **Moscoso Rial, Leuzy et al. 2026:**
+  - PI-2620-Daten der LMU wurden mit einer hauseigenen MR-losen Pipeline ausgewertet und über Level B auf CTR kalibriert;
+  - zeigt, dass PET-only über Level B zulässig ist;
+  - ein veröffentlichter Vergleich mit dem MR-Standard wurde nicht gefunden (Stand nur aus einer Zusammenfassung, Volltext prüfen).
+- **Povala et al. 2026, Lancet Med Imaging Theranostics (HEAD-Studie):**
+  - Methode: Low-dose-CT, begrenzt auf 0–80 HU, nichtlinear mit ANTs auf eine CT-Vorlage normalisiert; die Verformung wird auf das PET angewendet;
+  - Daten: n = 387, MK-6240 und Flortaucipir in denselben Probanden;
+  - Übereinstimmung mit PET-MR: R² 0,93–0,98, ICC 0,96–0,99, Positivität 92–97 % (κ 0,80–0,90);
+  - **keine CenTauR-ROIs und kein CTR** (CerebrA, SUIT-Referenz);
+  - wichtigste Vergleichsarbeit für unsere CT-Route.
+- **Carlson et al. 2024, Imaging Neuroscience:**
+  - Flortaucipir PET-only mit mehreren Vorlagen gegen FreeSurfer;
+  - ICC 0,90 in ADNI (n = 921) und 0,81 in A4 (n = 447);
+  - PET-only systematisch um 0,01–0,05 SUVR höher;
+  - kein CenTauR.
+- **petBrain 2025:** CenTauR-kalibriert und übereinstimmend mit der SPM-CenTauR-Pipeline, setzt aber MRT voraus. Die Autoren nennen PET-only-Lösungen für Tau ausdrücklich „selten“.
+
+## Potenzial für wissenschaftliche Neuheit
+
+1. **Erste Validierung MRT-freier Routen auf der CTR-Skala.**
+   - PET-only und CT-basiert werden direkt gegen die offiziellen SUVRStd-Werte der GAAIN-Referenzdatensätze geprüft.
+   - Maßstab sind die publizierten Level-A- und Level-B-Kriterien.
+   - Bisherige Arbeiten nutzen entweder andere ROIs und Skalen (Povala, Carlson) oder die abgelöste z-Skala (Villemagne).
+2. **Drei Routen in einem Werkzeug und auf denselben Daten.**
+   - MRT, CT und PET-only teilen sich ROIs, Referenzregion, Interpolation und Kalibrierung.
+   - Unterschiede gehen dadurch nur auf die räumliche Normalisierung zurück und nicht auf unterschiedliche Software.
+   - In der Literatur gibt es dazu nur paarweise Vergleiche mit jeweils eigener Pipeline.
+3. **Zwei Tracer mit unterschiedlicher Off-Target-Bindung.**
+   - Flortaucipir und MK-6240 werden mit demselben Verfahren geprüft.
+   - MK-6240 bindet stark in den Meningen, was besonders PET-only-Vorlagen belastet.
+   - Lässt sich PET-only für beide gleich gut kalibrieren, ist das für die Übertragbarkeit auf weitere Tracer relevant.
+4. **Adaptive Tau-Vorlage mit Kreuzvalidierung.**
+   - Die Vorlage besteht aus zwei Komponenten (CU Aβ− / AD) und wird ohne die Testprobanden gebaut. Das vermeidet die Zirkularität, die Carlson et al. selbst als Einschränkung nennen (Vorlagen aus ADNI, höhere ICC in ADNI).
+   - Methodisch ist das ein eigener Beitrag, auch über CenTauR hinaus.
+5. **Klinische Relevanz der Entscheidungen.**
+   - Neben R² und ICC wird die Übereinstimmung an den publizierten CTR-Cut-points ausgewertet: Positivität 17,9; Staging 39,0, 25,5 und 62,8.
+   - Damit wird die Frage beantwortet, ob die MRT-freie Route die gleichen Entscheidungen liefert, etwa bei der Auswahl für Anti-Amyloid-Therapie oder bei Studieneinschlüssen.
+6. **Zugänglichkeit.**
+   - CTR wird im Browser berechnet, ohne Installation, ohne MATLAB/SPM und ohne MRT.
+   - Das macht die Harmonisierung für Zentren nutzbar, die nur PET/CT haben, und passt zur Linie des Hauptpapers.
+
+**Einschränkung:** Die CT-Route ist nur neu, wenn eigene Tau-PET/CT-Daten mit T1 vorliegen; die GAAIN-Daten enthalten kein CT. Ohne solche Daten trägt das Abstract die Neuheit über PET-only, und CT bleibt ein Ausblick mit Verweis auf Povala 2026.
+
 ## Phase 0 – Grundlagen klären (≈ 1 Tag)
 
 1. Das PDF des Papers von 2026 lesen. Tabelle 1, die Cut-points und die Zeitfenster prüfen.
@@ -135,3 +186,7 @@ Stand: 08.12.2026. Noch nicht begonnen.
 - Villemagne et al. 2023 (CenTauRz, abgelöst): https://pmc.ncbi.nlm.nih.gov/articles/PMC10326476/
 - JPM-Code: https://github.com/larslau/JPM
 - GAAIN-Nutzungsbedingungen: https://www.gaain.org/terms-of-use/
+- Povala et al. 2026, Low-dose CT for MRI-free quantification of tau PET (Lancet Med Imaging Theranostics, doi 10.1016/j.lanmit.2026.100007): https://pmc.ncbi.nlm.nih.gov/articles/PMC13662961
+- Carlson et al. 2024, MRI-free processing of tau PET images for early detection (Imaging Neurosci, doi 10.1162/imag_a_00369): https://pmc.ncbi.nlm.nih.gov/articles/PMC12315776/
+- petBrain 2025 (Alzheimers Res Ther): https://link.springer.com/article/10.1186/s13195-025-01839-y
+- Rullmann et al., Multicenter PI-2620 Braak staging (MR-lose Normalisierung): https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8946049/
