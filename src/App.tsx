@@ -4171,7 +4171,7 @@ function App() {
             }}
             onCrop={() => voiBounds && handleApplyEdit({ type: "crop", min: voiBounds.min, max: voiBounds.max })}
           />
-          {tripleWindowCard}
+          {TWCT_ROUTE && tripleWindowCard}
           <FilterSection busy={editBusy} onApply={handleApplyEdit} />
           <GeometrySection
             key={`${active?.id}:${volume.nx}x${volume.ny}x${volume.nz}`}
