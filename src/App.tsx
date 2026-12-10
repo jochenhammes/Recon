@@ -1351,6 +1351,9 @@ function App() {
     const existing = byId(choice);
     if (existing?.dataset.template) return existing;
     const id = choice.replace(/^bundled:/, "");
+    // a bundled template that is already loaded is reused (no duplicate entry)
+    const loaded = entries.find((x) => x.dataset.template && x.dataset.catalogId === (id === "mni" ? "mni-t1-2" : id) && x.dataset.current === x.dataset.original);
+    if (loaded) return loaded;
     setNormProgress({ stage: tx("Vorlage"), detail: tx("wird geladen"), fraction: 0.01 });
     const b = bundledEntry(id === "mni" ? "mni-t1-2" : id);
     if (!b) return undefined;
@@ -2719,7 +2722,7 @@ function App() {
         // 3. T1 → MNI with the fixed settings of the normative model
         const tpl = await resolveTemplate("bundled:mni-t1-2", false);
         if (!tpl?.dataset.template?.mask) throw new Error(tx("MNI-Vorlage nicht ladbar."));
-        let mni = cache.mni && cache.mni.tplId === tpl.id ? cache.mni : undefined;
+        let mni = cache.mni && exists(cache.mni.tplId) ? cache.mni : undefined;
         let t1StdIds: string[] = [];
         if (!mni) {
           const nStep = step(3, tx("Normalisierung T1 → MNI"));

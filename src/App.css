@@ -108,6 +108,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 52px;
   scrollbar-width: thin;
   scrollbar-gutter: auto;
 }
@@ -121,10 +122,6 @@
   padding-bottom: 9px;
   border-radius: 0;
   background: var(--surface);
-  border-top: 1px solid transparent;
-}
-.nav-rail.scrollable > .nav-toggle {
-  border-top-color: var(--border);
 }
 
 .nav-item {
