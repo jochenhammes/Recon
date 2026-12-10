@@ -191,8 +191,8 @@ export function ThicknessPanel(props: ThicknessPanelProps) {
               <thead>
                 <tr>
                   <th>{t("Region")}</th>
-                  <th>{t("Dicke (mm)")}</th>
-                  {hasNorm && <th>{t("Erwartet (mm)")}</th>}
+                  <th title={t("Dicke (mm)")}>mm</th>
+                  {hasNorm && <th title={t("Erwartet (mm)")}>{t("erw.")}</th>}
                   {hasNorm && <th>z</th>}
                   <th>ml</th>
                 </tr>
@@ -205,7 +205,7 @@ export function ThicknessPanel(props: ThicknessPanelProps) {
           </BigTable>
           <p className="tool-hint">
             {hasNorm
-              ? t("Dicke: Mittel über die mittlere Kortexschicht. Erwartet und z aus dem IXI-Normmodell für das angegebene Alter, Geschlecht und die Feldstärke; z ≤ −2 ist hervorgehoben.")
+              ? t("mm: Dicke, Mittel über die mittlere Kortexschicht; erw.: Erwartung und z aus dem IXI-Normmodell für das angegebene Alter, Geschlecht und die Feldstärke; z ≤ −2 ist hervorgehoben.")
               : t("Dicke: Mittel über die mittlere Kortexschicht der DKT-Region; ml: Volumen der Region.")}
           </p>
         </div>

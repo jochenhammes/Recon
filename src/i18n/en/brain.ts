@@ -114,7 +114,8 @@ export const brain: Record<string, string> = {
   "Normprofil": "Normative profile",
   "Dicke (mm)": "Thickness (mm)",
   "Erwartet (mm)": "Expected (mm)",
-  "Dicke: Mittel über die mittlere Kortexschicht. Erwartet und z aus dem IXI-Normmodell für das angegebene Alter, Geschlecht und die Feldstärke; z ≤ −2 ist hervorgehoben.": "Thickness: mean over the mid-cortical layer. Expected and z from the IXI normative model for the given age, sex and field strength; z ≤ −2 is highlighted.",
+  "mm: Dicke, Mittel über die mittlere Kortexschicht; erw.: Erwartung und z aus dem IXI-Normmodell für das angegebene Alter, Geschlecht und die Feldstärke; z ≤ −2 ist hervorgehoben.": "mm: thickness, mean over the mid-cortical layer; exp.: expectation and z from the IXI normative model for the given age, sex and field strength; z ≤ −2 is highlighted.",
   "Dicke: Mittel über die mittlere Kortexschicht der DKT-Region; ml: Volumen der Region.": "Thickness: mean over the mid-cortical layer of the DKT region; ml: volume of the region.",
   "Glätten und in den MNI-Raum übertragen": "Smoothing and transfer to MNI space",
+  "erw.": "exp.",
 };

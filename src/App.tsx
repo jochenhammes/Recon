@@ -2698,7 +2698,8 @@ function App() {
         setThicknessProgress({ step: mStep, stage: "", fraction: null });
         const mniTh = await runThicknessTransfer(th.thickness, seg.grid, n, (f, stage) => setThicknessProgress({ step: mStep, stage, fraction: f }));
         checkCancel();
-        await transferToStandardSpace(n, [t1.id], "linear", tpl);
+        // T1 along (for display and further analyses), but not as a colored overlay over the thickness/z map
+        const t1Std = await transferToStandardSpace(n, [t1.id], "linear", tpl);
         const tv = tpl.dataset.current;
         const std = (data: Float32Array, name: string, extra: Partial<LoadedDataset>): LoadedDataset => ({
           ...createDataset(tv.withData(data), { kind: "reconstruction" }, name),
@@ -2726,7 +2727,8 @@ function App() {
           if (cov.age < model.ageRange[0] || cov.age > model.ageRange[1]) warnings.push(tx("Das Alter liegt außerhalb des Bereichs der Normdaten – die Erwartungswerte sind extrapoliert."));
         }
         setEntries((prev) => [...prev, ...created]);
-        setOverlayIds((prev) => [...prev.filter((x) => x !== overlay), overlay]);
+        const hide = new Set(t1Std.map((c) => c.id));
+        setOverlayIds((prev) => [...prev.filter((x) => x !== overlay && !hide.has(x)), overlay]);
         setActiveId(overlay);
       }
       const table = thicknessTable(th.summary, model, model ? cov : null, { global: tx("global"), left: tx("linke Hemisphäre"), right: tx("rechte Hemisphäre") });
