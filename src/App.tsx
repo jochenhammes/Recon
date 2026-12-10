@@ -24,8 +24,7 @@ import { runKineticsJob } from "./kinetics/runner";
 import type { FrameMotion } from "./kinetics/motion";
 import { meanOfFrames } from "./viewer/volumeLoader";
 import { NormalizationPanel, type NormMethod, type Regularization } from "./ui/NormalizationPanel";
-import { type Normalization, REGULARIZATION_WEIGHT, sameGrid, describeCoregProgress, describeWarpProgress, fieldFromAffine, pullbackPositions, resampleField } from "./normalization/model";
-import { DEFAULT_WARP } from "./normalization/warp";
+import { type Normalization, sameGrid, pullbackPositions, resampleField } from "./normalization/model";
 import { buildDeformationField, fieldCoverage, parseDeformationField } from "./normalization/yfield";
 import { DeformationFieldCard } from "./ui/DeformationFieldCard";
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
@@ -72,7 +71,7 @@ import { tx, useLang, tBoth } from "./i18n";
 import { parseXmlLabelTable } from "./atlas/labelNifti";
 import { LabelAnalysis, type LabelAnalysisResult } from "./ui/LabelAnalysis";
 import { listZip } from "./core/unzip";
-import { runWarp } from "./normalization/warpRunner";
+import { normalizeToTemplate } from "./normalization/t1Normalize";
 import { runResample } from "./resample/runner";
 import { type Interpolation, resampleAtPoints, resampleInto } from "./resample/resample";
 import { CoregSettingsForm, type CoregSettings } from "./ui/CoregPanel";
@@ -1288,59 +1287,12 @@ function App() {
     S: Entry,
     opts: { nonlinear: boolean; cost: "ncc" | "nmi"; mask?: Float32Array; regularization: Regularization },
   ): Promise<Normalization> {
-    const affineShare = opts.nonlinear ? 0.4 : 1;
-    // Stage 1: whole head, NMI, coarse search (wide capture range); stage 2: brain mask, contrast cost.
-    const rough = runCoregistration(
+    return normalizeToTemplate(
       T.dataset.current,
       S.dataset.current,
-      { dof: 12, cost: "nmi", levels: [8, 4], coarseSearch: true, initial: IDENTITY_MAT4 },
-      (p) => setNormProgress({ ...describeCoregProgress(p, affineShare / 2), stage: tx("Affin grob · Stufe {level}/{levels}", { level: p.level, levels: p.levels }) }),
+      { ...opts, components: T.dataset.template?.components, subjectId: S.id, templateName: T.dataset.template?.name ?? T.dataset.displayName },
+      { onProgress: setNormProgress, onRun: (r) => (normRun.current = r) },
     );
-    normRun.current = rough;
-    const r0 = await rough.promise;
-    const run = runCoregistration(
-      T.dataset.current,
-      S.dataset.current,
-      { dof: 12, cost: opts.cost, levels: [4, 2], coarseSearch: false, initial: r0.matrix, fixedMask: opts.mask },
-      (p) => setNormProgress({ ...describeCoregProgress(p, affineShare / 2), fraction: affineShare / 2 + describeCoregProgress(p, affineShare / 2).fraction, stage: tx("Affin fein · Stufe {level}/{levels}", { level: p.level, levels: p.levels }) }),
-    );
-    normRun.current = run;
-    const r = { ...(await run.promise), before: r0.before };
-    const grid = { nx: T.dataset.current.nx, ny: T.dataset.current.ny, nz: T.dataset.current.nz, geometry: T.dataset.current.geometry };
-    let n: Normalization = {
-      subjectId: S.id,
-      templateName: T.dataset.template?.name ?? T.dataset.displayName,
-      grid,
-      affine: r.matrix,
-      field: fieldFromAffine(grid, r.matrix),
-      kind: "affine",
-      cost: { name: r.cost.toUpperCase(), before: -r.before, after: -r.after },
-    };
-    if (opts.nonlinear) {
-      const t = T.dataset.current;
-      const s = S.dataset.current;
-      setNormProgress({ stage: tx("Nichtlinear"), detail: tx("Vorbereitung"), fraction: affineShare });
-      const warp = runWarp(
-        {
-          template: { data: t.data, dims: [t.nx, t.ny, t.nz], geometry: t.geometry },
-          subject: { data: s.data, dims: [s.nx, s.ny, s.nz], geometry: s.geometry },
-          affine: r.matrix,
-          weights: opts.mask,
-          components: T.dataset.template?.components,
-        },
-        { ...DEFAULT_WARP, regularization: REGULARIZATION_WEIGHT[opts.regularization] },
-        (p) => setNormProgress(describeWarpProgress(p, affineShare)),
-      );
-      normRun.current = warp;
-      const w = await warp.promise;
-      n = {
-        ...n,
-        field: w.field,
-        kind: "nonlinear",
-        warp: { foldedFraction: w.foldedFraction, maxDisplacementMm: w.maxDisplacementMm, costBefore: w.costBefore, costAfter: w.costAfter },
-      };
-    }
-    return n;
   }
 
   /** CT for normalization: limited to the HU range of tissue and bone (metal/contrast outliers would dominate the matching). */
