@@ -18,6 +18,8 @@ export interface ThicknessOutcome {
   backend: string;
   seconds: number;
   warnings: string[];
+  /** Segmentation and thickness taken from the previous run of the same T1. */
+  reused?: boolean;
 }
 
 export interface NormInfo {
@@ -181,6 +183,7 @@ export function ThicknessPanel(props: ThicknessPanelProps) {
               s: Math.round(o.seconds),
             })}
           </p>
+          {o.reused && <p className="tool-hint">{t("Segmentierung und Dicke aus dem letzten Lauf übernommen.")}</p>}
           {o.warnings.map((w) => (
             <div key={w} className="warning-banner">
               {w}

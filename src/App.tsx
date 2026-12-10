@@ -29,7 +29,7 @@ import { buildDeformationField, fieldCoverage, parseDeformationField } from "./n
 import { DeformationFieldCard } from "./ui/DeformationFieldCard";
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
-import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegRun } from "./brain/brainSegment";
+import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
 import { brainLabelMap } from "./brain/brainSeg";
 import { runThickness, runThicknessTransfer } from "./thickness/runThickness";
 import { THICKNESS_NORMALIZATION } from "./thickness/mniTransfer";
@@ -413,6 +413,18 @@ function App() {
   const thicknessNorms = useRef<ThicknessNorms | null>(null);
   const thicknessSeg = useRef<BrainSegRun | null>(null);
   const thicknessCancelled = useRef(false);
+  /**
+   * Last thickness run (per T1 volume): segmentation, thickness and – if computed – the MNI transfer, so a run with
+   * another patient profile only recomputes the normative maps (seconds instead of a new segmentation).
+   */
+  const thicknessCache = useRef<{
+    vol: Volume3D;
+    seg: BrainSegResult;
+    th: Awaited<ReturnType<typeof runThickness>>;
+    segId: string;
+    thId: string;
+    mni?: { n: Awaited<ReturnType<typeof estimateNormalization>>; tplId: string; mniTh: Awaited<ReturnType<typeof runThicknessTransfer>>; mniThId: string };
+  } | null>(null);
   useEffect(() => {
     let alive = true;
     fetch(`${THICKNESS_NORM_BASE}model.json`)
@@ -2648,58 +2660,88 @@ function App() {
       if (thicknessCancelled.current) throw new Error(tx("Abgebrochen."));
     };
     try {
-      // 1. segmentation (worker, WebGPU or CPU)
-      const segStep = step(1, tx("Gehirnsegmentierung"));
-      setThicknessProgress({ step: segStep, stage: tx("Modell laden"), fraction: 0 });
-      const run = runBrainSegmentation(t1.dataset.current, "auto", (p) => setThicknessProgress({ step: segStep, stage: p.stage, fraction: p.total ? p.done / p.total : null }));
-      thicknessSeg.current = run;
-      const seg = await run.promise;
-      thicknessSeg.current = null;
-      checkCancel();
+      const vol = t1.dataset.current;
+      const exists = (id: string) => entries.some((e) => e.id === id);
+      let cache = thicknessCache.current;
+      if (cache && cache.vol !== vol) cache = thicknessCache.current = null;
+      const reused = !!cache;
+      let seg: BrainSegResult;
+      let th: Awaited<ReturnType<typeof runThickness>>;
+      const frame = vol.geometry.frameOfReferenceUid;
+      const conformedOf = (s: BrainSegResult) => (data: Float32Array) => {
+        const g = s.grid.geometry;
+        return new Volume3D(data, s.grid.nz, s.grid.ny, s.grid.nx, [g.spacing[2], g.spacing[1], g.spacing[0]], { ...g, frameOfReferenceUid: frame });
+      };
+      if (cache) {
+        // same T1 as the last run: segmentation and thickness are reused
+        seg = cache.seg;
+        th = cache.th;
+      } else {
+        // 1. segmentation (worker, WebGPU or CPU)
+        const segStep = step(1, tx("Gehirnsegmentierung"));
+        setThicknessProgress({ step: segStep, stage: tx("Modell laden"), fraction: 0 });
+        const run = runBrainSegmentation(vol, "auto", (p) => setThicknessProgress({ step: segStep, stage: p.stage, fraction: p.total ? p.done / p.total : null }));
+        thicknessSeg.current = run;
+        seg = await run.promise;
+        thicknessSeg.current = null;
+        checkCancel();
+        // 2. thickness (worker)
+        const g = seg.grid.geometry;
+        const thStep = step(2, tx("Kortexdicke"));
+        setThicknessProgress({ step: thStep, stage: "", fraction: 0 });
+        th = await runThickness(seg.labels, [seg.grid.nx, seg.grid.ny, seg.grid.nz], g.spacing[0], (f, stage) => setThicknessProgress({ step: thStep, stage, fraction: f }));
+        checkCancel();
+        cache = thicknessCache.current = { vol, seg, th, segId: "", thId: "" };
+      }
       if (seg.note) warnings.push(seg.note);
-      const g = seg.grid.geometry;
-      const frame = t1.dataset.current.geometry.frameOfReferenceUid;
-      const conformed = (data: Float32Array) => new Volume3D(data, seg.grid.nz, seg.grid.ny, seg.grid.nx, [g.spacing[2], g.spacing[1], g.spacing[0]], { ...g, frameOfReferenceUid: frame });
-      const segName = tx("Gehirnsegmentierung (DKT) · {displayName}", { displayName: t1.dataset.displayName });
-      const segDataset: LoadedDataset = { ...createDataset(conformed(Float32Array.from(seg.labels)), { kind: "reconstruction" }, segName), atlas: { name: segName, labels: brainLabelMap(), attribution: BRAIN_MODEL_ATTRIBUTION } };
-      // 2. thickness (worker)
-      const thStep = step(2, tx("Kortexdicke"));
-      setThicknessProgress({ step: thStep, stage: "", fraction: 0 });
-      const th = await runThickness(seg.labels, [seg.grid.nx, seg.grid.ny, seg.grid.nz], g.spacing[0], (f, stage) => setThicknessProgress({ step: thStep, stage, fraction: f }));
-      checkCancel();
-      const thName = tx("Kortexdicke · {displayName}", { displayName: t1.dataset.displayName });
-      const thDataset: LoadedDataset = { ...createDataset(conformed(th.thickness), { kind: "reconstruction" }, thName), kindLabel: tx("Dicke"), valueUnit: "mm" };
-      const segId = `ds${nextEntryId++}`;
-      const thId = `ds${nextEntryId++}`;
-      setEntries((prev) => [
-        ...prev,
-        { id: segId, dataset: segDataset, display: { ...defaultDisplay(segDataset.current), lut: "labels", opacity: 0.5, visible: true }, matrix: t1.matrix },
-        { id: thId, dataset: thDataset, display: { window: [0, 5], lut: "hot", opacity: 0.8, visible: true }, matrix: t1.matrix },
-      ]);
-      addOverlay(thId);
-      setActiveId(thId);
+      if (!exists(cache.segId) || !exists(cache.thId)) {
+        const conformed = conformedOf(seg);
+        const segName = tx("Gehirnsegmentierung (DKT) · {displayName}", { displayName: t1.dataset.displayName });
+        const segDataset: LoadedDataset = { ...createDataset(conformed(Float32Array.from(seg.labels)), { kind: "reconstruction" }, segName), atlas: { name: segName, labels: brainLabelMap(), attribution: BRAIN_MODEL_ATTRIBUTION } };
+        const thName = tx("Kortexdicke · {displayName}", { displayName: t1.dataset.displayName });
+        const thDataset: LoadedDataset = { ...createDataset(conformed(th.thickness), { kind: "reconstruction" }, thName), kindLabel: tx("Dicke"), valueUnit: "mm" };
+        const segId = `ds${nextEntryId++}`;
+        const thId = `ds${nextEntryId++}`;
+        setEntries((prev) => [
+          ...prev,
+          { id: segId, dataset: segDataset, display: { ...defaultDisplay(segDataset.current), lut: "labels", opacity: 0.5, visible: true }, matrix: t1.matrix },
+          { id: thId, dataset: thDataset, display: { window: [0, 5], lut: "hot", opacity: 0.8, visible: true }, matrix: t1.matrix },
+        ]);
+        addOverlay(thId);
+        setActiveId(thId);
+        cache.segId = segId;
+        cache.thId = thId;
+      }
       if (th.summary.global < 1.5 || th.summary.global > 3.5) warnings.push(tx("Globale Dicke außerhalb des üblichen Bereichs (1,5–3,5 mm) – Segmentierung prüfen (Kontrast, Bewegung, Läsionen)."));
 
       let model: ThicknessNormModel | null = null;
       if (toMni) {
         // 3. T1 → MNI with the fixed settings of the normative model
-        const nStep = step(3, tx("Normalisierung T1 → MNI"));
-        setThicknessProgress({ step: nStep, stage: tx("Vorlage"), fraction: null });
         const tpl = await resolveTemplate("bundled:mni-t1-2", false);
         if (!tpl?.dataset.template?.mask) throw new Error(tx("MNI-Vorlage nicht ladbar."));
-        const n = await estimateNormalization(tpl, t1, { ...THICKNESS_NORMALIZATION, mask: tpl.dataset.template.mask });
-        checkCancel();
-        if (n.warp && n.warp.foldedFraction > 0.01) warnings.push(tx("Verformung faltet sich in {v} % der Hirnvoxel.", { v: (100 * n.warp.foldedFraction).toFixed(2) }));
+        let mni = cache.mni && cache.mni.tplId === tpl.id ? cache.mni : undefined;
+        let t1StdIds: string[] = [];
+        if (!mni) {
+          const nStep = step(3, tx("Normalisierung T1 → MNI"));
+          setThicknessProgress({ step: nStep, stage: tx("Vorlage"), fraction: null });
+          const n = await estimateNormalization(tpl, t1, { ...THICKNESS_NORMALIZATION, mask: tpl.dataset.template.mask });
+          checkCancel();
+          if (n.warp && n.warp.foldedFraction > 0.01) warnings.push(tx("Verformung faltet sich in {v} % der Hirnvoxel.", { v: (100 * n.warp.foldedFraction).toFixed(2) }));
+          // 4. thickness → MNI (worker), T1 along for display
+          const mStep = step(4, tx("In den MNI-Raum übertragen"));
+          setThicknessProgress({ step: mStep, stage: "", fraction: null });
+          const mniTh = await runThicknessTransfer(th.thickness, seg.grid, n, (f, stage) => setThicknessProgress({ step: mStep, stage, fraction: f }));
+          checkCancel();
+          mni = cache.mni = { n, tplId: tpl.id, mniTh, mniThId: "" };
+          // T1 along (for display and further analyses), but not as a colored overlay over the thickness/z map
+          t1StdIds = (await transferToStandardSpace(n, [t1.id], "linear", tpl)).map((c) => c.id);
+        }
+        const n = mni.n;
+        const mniTh = mni.mniTh;
+        const mStep = step(4, tx("In den MNI-Raum übertragen"));
         setNormalization(n);
         setNormSubjectId(n.subjectId);
         setNormTemplateId(tpl.id);
-        // 4. thickness → MNI (worker), T1 along for display
-        const mStep = step(4, tx("In den MNI-Raum übertragen"));
-        setThicknessProgress({ step: mStep, stage: "", fraction: null });
-        const mniTh = await runThicknessTransfer(th.thickness, seg.grid, n, (f, stage) => setThicknessProgress({ step: mStep, stage, fraction: f }));
-        checkCancel();
-        // T1 along (for display and further analyses), but not as a colored overlay over the thickness/z map
-        const t1Std = await transferToStandardSpace(n, [t1.id], "linear", tpl);
         const tv = tpl.dataset.current;
         const std = (data: Float32Array, name: string, extra: Partial<LoadedDataset>): LoadedDataset => ({
           ...createDataset(tv.withData(data), { kind: "reconstruction" }, name),
@@ -2712,8 +2754,8 @@ function App() {
           created.push({ id, dataset: d, display, matrix: IDENTITY_MAT4 });
           return id;
         };
-        const mniThId = add(std(mniTh.thickness, tx("Kortexdicke (MNI, geglättet) · {displayName}", { displayName: t1.dataset.displayName }), { kindLabel: tx("Dicke"), valueUnit: "mm" }), { window: [0, 5], lut: "hot", opacity: 0.8, visible: true });
-        let overlay = mniThId;
+        if (!exists(mni.mniThId)) mni.mniThId = add(std(mniTh.thickness, tx("Kortexdicke (MNI, geglättet) · {displayName}", { displayName: t1.dataset.displayName }), { kindLabel: tx("Dicke"), valueUnit: "mm" }), { window: [0, 5], lut: "hot", opacity: 0.8, visible: true });
+        let overlay = mni.mniThId;
         if (cov) {
           model = thicknessNormModel.current;
           const norms = thicknessNorms.current ?? (setThicknessProgress({ step: mStep, stage: tx("Normdaten laden"), fraction: null }), (thicknessNorms.current = await loadThicknessNorms()));
@@ -2727,12 +2769,12 @@ function App() {
           if (cov.age < model.ageRange[0] || cov.age > model.ageRange[1]) warnings.push(tx("Das Alter liegt außerhalb des Bereichs der Normdaten – die Erwartungswerte sind extrapoliert."));
         }
         setEntries((prev) => [...prev, ...created]);
-        const hide = new Set(t1Std.map((c) => c.id));
+        const hide = new Set(t1StdIds);
         setOverlayIds((prev) => [...prev.filter((x) => x !== overlay && !hide.has(x)), overlay]);
         setActiveId(overlay);
       }
       const table = thicknessTable(th.summary, model, model ? cov : null, { global: tx("global"), left: tx("linke Hemisphäre"), right: tx("rechte Hemisphäre") });
-      setThicknessOutcome({ datasetLabel: entryLabel(t1), table, covariates: model ? cov : null, mni: toMni, backend: seg.backend, seconds: (performance.now() - started) / 1000, warnings });
+      setThicknessOutcome({ datasetLabel: entryLabel(t1), table, covariates: model ? cov : null, mni: toMni, backend: seg.backend, seconds: (performance.now() - started) / 1000, warnings, reused });
     } catch (err) {
       setThicknessError(thicknessCancelled.current ? tx("Abgebrochen.") : err instanceof Error ? err.message : String(err));
     } finally {

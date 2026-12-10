@@ -81,6 +81,7 @@ export const brain: Record<string, string> = {
   "MNI-Vorlage nicht ladbar.": "MNI template could not be loaded.",
   "In den MNI-Raum übertragen": "Transfer to MNI space",
   "Kortexdicke (MNI, geglättet) · {displayName}": "Cortical thickness (MNI, smoothed) · {displayName}",
+  "Segmentierung und Dicke aus dem letzten Lauf übernommen.": "Segmentation and thickness reused from the previous run.",
   "Normdaten laden": "Loading normative data",
   "Normkarten passen nicht zum MNI-Raster der Vorlage.": "The normative maps do not match the MNI grid of the template.",
   "w": "f",
