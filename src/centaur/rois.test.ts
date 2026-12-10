@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildNiftiFile } from "../export/niftiWriter";
 import { buildZip } from "../export/zip";
 import { Volume3D } from "../viewer/volume";
-import { RoiError, loadRois, roiMeans, roiNameFromFile } from "./rois";
+import { RoiError, loadRois, roiMeans, roiNameFromFile, roiSpaceFromPath } from "./rois";
 
 const geometry = { origin: [-20, -20, -20] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [[number, number, number], [number, number, number], [number, number, number]], spacing: [2, 2, 2] as [number, number, number] };
 const box = (f: (i: number, j: number, k: number) => number) => {
@@ -19,8 +19,31 @@ describe("CenTauR ROIs", () => {
     expect(roiNameFromFile("TP_CenTauR.nii")).toBe("Temporoparietal");
     expect(roiNameFromFile("Frontal_CenTauR.nii")).toBe("Frontal");
     expect(roiNameFromFile("voi_CerebGry_tau_2mm.nii")).toBe("Reference");
+    expect(roiNameFromFile("ROIs/CenTauR_to_MCALT/MCALT_CenTauR.nii")).toBe("Universal");
+    expect(roiNameFromFile("MCALT_Mesial_CenTauR.nii")).toBe("MesialTemporal");
+    expect(roiNameFromFile("MCALT_TP_CenTauR.nii")).toBe("Temporoparietal");
+    expect(roiNameFromFile("MCALT_voi_CerebGry_tau_2mm.nii")).toBe("Reference");
+    expect(roiNameFromFile("MCALT_T1.nii")).toBeNull();
+    expect(roiNameFromFile("MCALT_tpm.nii")).toBeNull();
     expect(roiNameFromFile("._Meta_CenTauR.nii")).toBeNull();
     expect(roiNameFromFile("readme.txt")).toBeNull();
+  });
+
+  it("recognizes the template space and prefers the MNI 2009c set", async () => {
+    expect(roiSpaceFromPath("CenTauR_Pipelines_ROIs_2/ROIs/CenTauR_to_MNI_nLin/Meta_CenTauR.nii")).toBe("mni2009c");
+    expect(roiSpaceFromPath("ROIs/CenTauR_to_MCALT/MCALT_Meta_CenTauR.nii")).toBe("mcalt");
+    expect(roiSpaceFromPath("ROIs/CenTauR/Meta_CenTauR.nii")).toBe("spm");
+    const m = box(() => 1);
+    const files = (dir: string, prefix = "") => [
+      { name: `R/${dir}/${prefix}Meta_CenTauR.nii`, bytes: buildNiftiFile(m) },
+      { name: `R/${dir}/${prefix}voi_CerebGry_tau_2mm.nii`, bytes: buildNiftiFile(m) },
+    ];
+    const zip = buildZip([...files("CenTauR"), ...files("CenTauR_to_MCALT", "MCALT_"), ...files("CenTauR_to_MNI_nLin")]);
+    expect((await loadRois([{ name: "x.zip", bytes: zip }])).space).toBe("mni2009c");
+    expect((await loadRois([{ name: "x.zip", bytes: zip }], ["mcalt"])).space).toBe("mcalt");
+    // Without the MNI set, the original SPM set is next.
+    const zip2 = buildZip([...files("CenTauR"), ...files("CenTauR_to_MCALT", "MCALT_")]);
+    expect((await loadRois([{ name: "x.zip", bytes: zip2 }])).space).toBe("spm");
   });
 
   it("loads from a ZIP, requires the reference and gates target ROIs with a parenchyma mask", async () => {

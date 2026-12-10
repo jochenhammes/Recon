@@ -290,12 +290,15 @@ export function parseNifti1(buffer: ArrayBuffer): { volume: Volume3D; nifti: Nif
 /** Reads `count` voxel values (any supported datatype, little endian) as float32. */
 function readNiftiValues(buffer: ArrayBuffer, littleEndian: boolean, datatype: number, voxOffset: number, count: number): Float32Array {
   const data = new Float32Array(count);
-  if (!littleEndian && datatype !== 2) return readBigEndianValues(buffer, datatype, voxOffset, count, data);
+  if (!littleEndian && datatype !== 2 && datatype !== 256) return readBigEndianValues(buffer, datatype, voxOffset, count, data);
   const bytes = (size: number) => buffer.slice(voxOffset, voxOffset + count * size);
   let src: ArrayLike<number>;
   switch (datatype) {
     case 2:
       src = new Uint8Array(buffer, voxOffset, Math.min(count, buffer.byteLength - voxOffset));
+      break;
+    case 256:
+      src = new Int8Array(buffer, voxOffset, Math.min(count, buffer.byteLength - voxOffset));
       break;
     case 4:
       src = new Int16Array(bytes(2));

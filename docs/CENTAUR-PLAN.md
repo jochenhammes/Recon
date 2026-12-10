@@ -32,7 +32,22 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   - Level A: Steigung 0,98–1,02, Achsenabschnitt ±2 CTR, R² > 0,98 gegen die GAAIN-SUVRStd (bestätigt, § 3.1).
   - Level B: lineare Regression auf SUVRStd, R² > 0,7, ≥ 50 Probanden mit je ≥ 15 CU Aβ−, AD Aβ+, CU/MCI Aβ+; Streudiagramm
     und Gleichung je ROI berichten; eigene ROIs müssen den CenTauR-ROIs entsprechen (bestätigt, § 3.2).
-- Offen für Phase 0/1: Supplement (Tabelle S1), ROI-ZIP 2.0 (Namen, Raum, Referenz), GAAIN-FTP/MK-6240-Daten.
+- 10.12.2026: GAAIN-Paket `CenTauR_Pipelines_ROIs_2` und MK-6240-Datensatz kommen über Google Drive (nur lokal unter
+  `data/centaur/`, git-ignoriert).
+  - `centaur_constants.csv` ist identisch mit unserer Tabelle 1.
+  - `SPM12_Centaur.m` (Mayo, C. Schwarz) – Standardmethode im Detail:
+    - PET → T1: `spm_coreg` NMI, sep [4 2], fwhm [7 7], Reslice mit B-Spline 4. Grades.
+    - T1-Segmentierung mit `MCALT_tpm.nii` (ngaus 1/1/2/3/4/2, mrf 1, cleanup 1, reg [0 0.001 0.5 0.05 0.2],
+      samp 3), Start über `spm_coreg` auf `MCALT_T1.nii`.
+    - ROIs (`MCALT_*.nii`) und Referenz (`MCALT_voi_CerebGry_tau_2mm.nii`) über `iy_` mit Nearest Neighbour in den
+      T1-Raum, Test `== 1`.
+    - Referenzmittel **ohne** Gewebemaske; Ziel-ROIs im Schnitt mit c1 + c2 ≥ 0,5.
+  - ROI-Sätze im Paket: `ROIs/CenTauR` (Original, SPM-MNI, 91×109×91, 2 mm, int8), `ROIs/CenTauR_to_MCALT`,
+    `ROIs/CenTauR_to_MNI_nLin` (mit SPM12 auf MNI152 2009c asym verformt – **das ist der Vorlagenraum der App**; laut
+    Readme liegen die Originale dort zu weit inferior/medial). Die App lädt bevorzugt den 2009c-Satz.
+  - `CenTauR_results_MK6240.csv`: SUVR und CTR der Standardmethode je ROI, n = 50; `MK_anonymised_demo.csv`:
+    Geschlecht, Alter, Diagnose, MMSE, CDR, Aβ-Status. Bilder: `<id>_T0_MK6240.nii`, `<id>_T0_MRI_T1W.nii`.
+- Offen für Phase 0/1: Supplement (Tabelle S1), FTP-Datensatz.
 
 ## Hintergrund
 
