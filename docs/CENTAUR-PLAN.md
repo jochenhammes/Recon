@@ -1,6 +1,20 @@
 # Plan: CenTauR-Pipeline in Recon Studio
 
-Stand: 08.12.2026. Noch nicht begonnen.
+Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
+
+## Fortschritt
+
+- 10.12.2026: `cortical-thickness` in `Centaur` gemergt.
+- Normalisierung aus der Centiloid-Pipeline herausgelöst (`normalizePet` in `src/centiloid/pipeline.ts`), ROI-Mittelwert
+  mit optionaler Parenchym-Maske (`maskMean` in `src/centiloid/vois.ts`); Centiloid unverändert.
+- `src/centaur/`:
+  - `rois.ts`: Laden der ROIs aus ZIP/NIfTI (Dateinamen bisher nur vermutet, nach Phase 0 schärfen), ROI-Mittelwerte,
+    Parenchym-Schnitt nur für Ziel-ROIs.
+  - `centaur.ts`: Tracer, Zeitfenster, Cut-points, SUVR → CTR, Level-B-Verknüpfung, Flags. **Tabelle 1 ist absichtlich
+    leer** (`STANDARD_EQUATIONS`) – Koeffizienten nur aus dem PDF übernehmen.
+  - `pipeline.ts`: `runCentaurPipeline`, `parenchymaMask`.
+  - Tests: Umrechnung und Flags, ROI-Laden, Phantom (MR-Route, bekannte Fehllage, SUVR-Abweichung < 3 %).
+- Offen für Phase 0/1: PDF (Tabelle 1, Cut-points), ROI-ZIP 2.0 (Namen, Raum, Referenz), GAAIN-FTP/MK-6240-Daten.
 
 ## Hintergrund
 

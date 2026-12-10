@@ -59,7 +59,14 @@ function onGrid(src: Volume3D, n: Normalization, toSubject: Mat4): Volume3D {
   return new Volume3D(data, nz, ny, nx, [geometry.spacing[2], geometry.spacing[1], geometry.spacing[0]], geometry);
 }
 
-export function runCentiloidPipeline(input: PipelineInput): PipelineOutput {
+export type NormalizeInput = Omit<PipelineInput, "vois" | "calibration">;
+export type NormalizeOutput = Omit<PipelineOutput, "result">;
+
+/**
+ * Spatial normalization shared by Centiloid and CenTauR: PET (→ T1 rigid) → template affine [+ nonlinear], then the PET
+ * and the subject image resampled onto the template grid.
+ */
+export function normalizePet(input: NormalizeInput): NormalizeOutput {
   const { pet, t1, template } = input;
   const subject = t1 ?? pet;
   let petToSubject: Mat4 = IDENTITY_MAT4;
@@ -83,8 +90,12 @@ export function runCentiloidPipeline(input: PipelineInput): PipelineOutput {
   }
   const petStd = onGrid(pet, n, petToSubject);
   const subjectStd = onGrid(subject, n, IDENTITY_MAT4);
-  const result = centiloidFromMeans(voiMeans(petStd, input.vois), input.calibration);
-  return { result, normalization: n, petToSubject, petStd, subjectStd, componentWeights };
+  return { normalization: n, petToSubject, petStd, subjectStd, componentWeights };
+}
+
+export function runCentiloidPipeline(input: PipelineInput): PipelineOutput {
+  const out = normalizePet(input);
+  return { ...out, result: centiloidFromMeans(voiMeans(out.petStd, input.vois), input.calibration) };
 }
 
 /** Pearson correlation of two volumes on the same grid inside a mask (quality measure of a normalization). */

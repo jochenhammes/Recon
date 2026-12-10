@@ -91,30 +91,40 @@ export interface VoiMean {
  */
 export function voiMeans(target: Volume3D, vois: CentiloidVois): VoiMean[] {
   const out: VoiMean[] = [];
-  const voxelMl = (target.geometry.spacing[0] * target.geometry.spacing[1] * target.geometry.spacing[2]) / 1000;
   for (const name of VOI_NAMES) {
     const mask = vois.volumes[name];
     if (!mask) continue;
-    const { m, origin } = worldToVoxelTransform(mask.geometry);
-    let sum = 0, n = 0;
-    for (let k = 0, o = 0; k < target.nz; k++)
-      for (let j = 0; j < target.ny; j++)
-        for (let i = 0; i < target.nx; i++, o++) {
-          const v = target.data[o];
-          if (!Number.isFinite(v)) continue;
-          const p = voxelToWorld(target.geometry, i, j, k);
-          const dx = p[0] - origin[0], dy = p[1] - origin[1], dz = p[2] - origin[2];
-          const x = Math.round(m[0] * dx + m[1] * dy + m[2] * dz);
-          const y = Math.round(m[3] * dx + m[4] * dy + m[5] * dz);
-          const z = Math.round(m[6] * dx + m[7] * dy + m[8] * dz);
-          if (x < 0 || y < 0 || z < 0 || x >= mask.nx || y >= mask.ny || z >= mask.nz) continue;
-          if (!(mask.data[(z * mask.ny + y) * mask.nx + x] > 0.5)) continue;
-          sum += v;
-          n++;
-        }
-    out.push({ name, mean: n ? sum / n : NaN, voxels: n, volumeMl: n * voxelMl });
+    out.push({ name, ...maskMean(target, mask) });
   }
   return out;
+}
+
+/**
+ * Mean of `target` inside one binary mask given on its own grid (world coordinates link the two; nearest mask voxel,
+ * > 0.5 = inside). `gate` (optional, on the target grid) restricts further: only voxels with gate > 0.5 count.
+ * NaN values are skipped.
+ */
+export function maskMean(target: Volume3D, mask: Volume3D, gate?: Float32Array): { mean: number; voxels: number; volumeMl: number } {
+  const voxelMl = (target.geometry.spacing[0] * target.geometry.spacing[1] * target.geometry.spacing[2]) / 1000;
+  const { m, origin } = worldToVoxelTransform(mask.geometry);
+  let sum = 0, n = 0;
+  for (let k = 0, o = 0; k < target.nz; k++)
+    for (let j = 0; j < target.ny; j++)
+      for (let i = 0; i < target.nx; i++, o++) {
+        const v = target.data[o];
+        if (!Number.isFinite(v)) continue;
+        if (gate && !(gate[o] > 0.5)) continue;
+        const p = voxelToWorld(target.geometry, i, j, k);
+        const dx = p[0] - origin[0], dy = p[1] - origin[1], dz = p[2] - origin[2];
+        const x = Math.round(m[0] * dx + m[1] * dy + m[2] * dz);
+        const y = Math.round(m[3] * dx + m[4] * dy + m[5] * dz);
+        const z = Math.round(m[6] * dx + m[7] * dy + m[8] * dz);
+        if (x < 0 || y < 0 || z < 0 || x >= mask.nx || y >= mask.ny || z >= mask.nz) continue;
+        if (!(mask.data[(z * mask.ny + y) * mask.nx + x] > 0.5)) continue;
+        sum += v;
+        n++;
+      }
+  return { mean: n ? sum / n : NaN, voxels: n, volumeMl: n * voxelMl };
 }
 
 /** Number of mask voxels and their volume (ml) on the VOI's own grid. */
