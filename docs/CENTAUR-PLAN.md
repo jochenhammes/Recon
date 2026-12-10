@@ -10,11 +10,29 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
 - `src/centaur/`:
   - `rois.ts`: Laden der ROIs aus ZIP/NIfTI (Dateinamen bisher nur vermutet, nach Phase 0 schärfen), ROI-Mittelwerte,
     Parenchym-Schnitt nur für Ziel-ROIs.
-  - `centaur.ts`: Tracer, Zeitfenster, Cut-points, SUVR → CTR, Level-B-Verknüpfung, Flags. **Tabelle 1 ist absichtlich
-    leer** (`STANDARD_EQUATIONS`) – Koeffizienten nur aus dem PDF übernehmen.
+  - `centaur.ts`: Tracer, Zeitfenster, Cut-points, SUVR → CTR, Level-B-Verknüpfung, Flags, biologisches Stadium,
+    TRAILBLAZER-Tau-Gruppe. Tabelle 1 und 2 aus dem PDF übernommen (siehe unten).
   - `pipeline.ts`: `runCentaurPipeline`, `parenchymaMask`.
   - Tests: Umrechnung und Flags, ROI-Laden, Phantom (MR-Route, bekannte Fehllage, SUVR-Abweichung < 3 %).
-- Offen für Phase 0/1: PDF (Tabelle 1, Cut-points), ROI-ZIP 2.0 (Namen, Raum, Referenz), GAAIN-FTP/MK-6240-Daten.
+- 10.12.2026: Paper gelesen (Moscoso Rial, Leuzy et al., Alzheimers Dement 2026;22:e71886, Datei liegt nur lokal vor).
+  - Tabelle 1 (5 Tracer × 5 ROIs) übernommen; geprüft am Rechenbeispiel in § 3.2.1 (ADNI-FTP Meta Temporal:
+    1,147 · x − 0,110 → 116,55 · x − 133,38, stimmt).
+  - Tabelle 2 übernommen, dazu die Tau-Gruppen im Universal ROI (TRAILBLAZER-ALZ, § 4.3): niedrig < 16,1,
+    mittel 16,1–68,7, hoch > 68,7 CTR.
+  - Reihenfolge der Stadien (zuerst Temporoparietal, dann Mesial Temporal) ist unsere Lesart; das Paper nennt nur Stadien
+    und Cut-points (Ref. 44). Bei Gelegenheit an Ref. 44 prüfen.
+  - Zeitfenster: FTP 80–100 und MK-6240 90–110 min stehen im Text; die übrigen nur in Tabelle S1 (Supplement fehlt).
+- **Wichtig für Phase 1 – so rechnet die Standardmethode (§ 2.1.2, Abb. 1):**
+  - PET → T1 rigide; T1 mit SPM12 Unified Segmentation **mit MCALT-Priors** segmentiert;
+  - die CenTauR-ROIs werden **in den nativen T1-Raum** zurücktransformiert (also nichtlinear, über die Segmentierung);
+  - SUVR im Schnitt ROI ∩ (c1 + c2 ≥ 0,5) **des Probanden**, Referenz untere Kleinhirnrinde.
+  - Folge für uns: Die ROIs liegen vermutlich im MCALT-Raum; die Parenchym-Maske sollte aus der Segmentierung des
+    Probanden kommen, nicht aus der Vorlage. Kandidat: die FastSurfer-Segmentierung aus dem Kortexdicke-Modul
+    (`src/thickness/`), auf das Vorlagenraster übertragen. Vorlagen-GM/WM bleibt die einfachere Variante.
+  - Level A: Steigung 0,98–1,02, Achsenabschnitt ±2 CTR, R² > 0,98 gegen die GAAIN-SUVRStd (bestätigt, § 3.1).
+  - Level B: lineare Regression auf SUVRStd, R² > 0,7, ≥ 50 Probanden mit je ≥ 15 CU Aβ−, AD Aβ+, CU/MCI Aβ+; Streudiagramm
+    und Gleichung je ROI berichten; eigene ROIs müssen den CenTauR-ROIs entsprechen (bestätigt, § 3.2).
+- Offen für Phase 0/1: Supplement (Tabelle S1), ROI-ZIP 2.0 (Namen, Raum, Referenz), GAAIN-FTP/MK-6240-Daten.
 
 ## Hintergrund
 
@@ -26,9 +44,10 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
 - **Anker der Skala.**
   - 0 CTR: kognitiv unauffällige Kontrollen, Aβ− und Tau−.
   - 100 CTR: jüngere Alzheimer-Patienten (AD), Aβ+ und Tau+.
-- **Cut-points** (Paper von 2026, noch am PDF prüfen):
+- **Cut-points** (Tabelle 2 des Papers von 2026, geprüft):
   - Visuelle Positivität: Meta Temporal 17,9 CTR.
-  - Staging: Mesial Temporal 39,0 CTR; Temporoparietal 25,5 bzw. 62,8 CTR.
+  - Staging: Mesial Temporal 39,0 CTR; Temporoparietal 25,5 (mäßig) bzw. 62,8 CTR (hoch).
+  - Tau-Gruppen (TRAILBLAZER-ALZ): Universal 16,1 bzw. 68,7 CTR.
 - **Kalibrierung nach GAAIN.**
   - Level A, eigene Pipeline gegen SUVRStd: Steigung 0,98–1,02, Achsenabschnitt ±2 CTR, R² > 0,98.
   - Level B, abweichende Methode: Zusammenhang annähernd linear, R² > 0,7.
@@ -96,7 +115,8 @@ Die Recherche war nicht systematisch: Wiley war nicht erreichbar, Kongressabstra
 
 ## Phase 0 – Grundlagen klären (≈ 1 Tag)
 
-1. Das PDF des Papers von 2026 lesen. Tabelle 1, die Cut-points und die Zeitfenster prüfen.
+1. ~~Das PDF des Papers von 2026 lesen. Tabelle 1, die Cut-points und die Zeitfenster prüfen.~~ Erledigt am 10.12.2026,
+   bis auf Tabelle S1 (Supplement).
 2. `CenTauR_Pipelines_ROIs_2.0.zip` herunterladen, nur nach `data/` (git-ignoriert), und klären:
    - Raum und Auflösung der ROIs (MNI oder MCALT?);
    - ob die Referenzmaske enthalten ist;
