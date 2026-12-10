@@ -140,7 +140,8 @@ describe("top-K logit accumulator", () => {
   });
 });
 
-describe("post-processing", () => {
+// 256³ phantoms: a few seconds per test, more on a busy machine
+describe("post-processing", { timeout: 30_000 }, () => {
   /** Two hemispheres (LIA: left = large i) with white matter, cortex and stray voxels. */
   function phantom() {
     const seg = new Int16Array(N * N * N);

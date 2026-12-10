@@ -1,6 +1,9 @@
 import { withLang } from "../i18n/lang";
-import type { ThicknessJob } from "../workers/thickness.worker";
+import type { Normalization } from "../normalization/model";
+import type { TargetGrid } from "../resample/resample";
+import type { ThicknessJob, ThicknessTransferJob } from "../workers/thickness.worker";
 import type { Dims } from "./laplace";
+import type { TemplateThickness } from "./mniTransfer";
 import type { ThicknessSummary } from "./regional";
 
 export interface ThicknessRunResult {
@@ -11,16 +14,17 @@ export interface ThicknessRunResult {
   summary: ThicknessSummary;
 }
 
-/** Cortical thickness of a FreeSurfer label map in a worker (the labels are copied). */
-export function runThickness(labels: Int16Array, dims: Dims, spacing: number, onProgress?: (fraction: number, stage: string) => void): Promise<ThicknessRunResult> {
+type Msg = { type: string; fraction?: number; stage?: string; error?: string } & Record<string, unknown>;
+
+function runJob<T>(job: ThicknessJob | ThicknessTransferJob, transfer: Transferable[], onProgress?: (fraction: number, stage: string) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = withLang(new Worker(new URL("../workers/thickness.worker.ts", import.meta.url), { type: "module" }));
-    worker.onmessage = (e: MessageEvent<{ type: string; fraction?: number; stage?: string; error?: string } & Partial<ThicknessRunResult>>) => {
+    worker.onmessage = (e: MessageEvent<Msg>) => {
       const m = e.data;
       if (m.type === "progress") onProgress?.(m.fraction ?? 0, m.stage ?? "");
-      else if (m.type === "result" && m.thickness && m.midLayer && m.summary) {
+      else if (m.type === "result") {
         worker.terminate();
-        resolve({ thickness: m.thickness, midLayer: m.midLayer, ridgeVoxels: m.ridgeVoxels ?? 0, summary: m.summary });
+        resolve(m as unknown as T);
       } else if (m.type === "error") {
         worker.terminate();
         reject(new Error(m.error));
@@ -30,7 +34,16 @@ export function runThickness(labels: Int16Array, dims: Dims, spacing: number, on
       worker.terminate();
       reject(new Error(e.message || "Kortexdicke fehlgeschlagen."));
     };
-    const job: ThicknessJob = { labels, dims, spacing };
-    worker.postMessage(job);
+    worker.postMessage(job, transfer);
   });
+}
+
+/** Cortical thickness of a FreeSurfer label map in a worker (the labels are copied). */
+export function runThickness(labels: Int16Array, dims: Dims, spacing: number, onProgress?: (fraction: number, stage: string) => void): Promise<ThicknessRunResult> {
+  return runJob<ThicknessRunResult>({ kind: "thickness", labels, dims, spacing }, [], onProgress);
+}
+
+/** Thickness map (conformed grid) → template grid of `norm`, smoothed by normalized convolution, in a worker. */
+export function runThicknessTransfer(thickness: Float32Array, grid: TargetGrid, norm: Normalization, onProgress?: (fraction: number, stage: string) => void): Promise<TemplateThickness> {
+  return runJob<TemplateThickness>({ kind: "transfer", thickness, grid, norm }, [], onProgress);
 }
