@@ -63,20 +63,31 @@ export async function loadModelMeta(id: string = DEFAULT_CT_MODEL): Promise<Mode
   return r.json();
 }
 
+/** Files of a model (or of one view of a multi-file model) with total size and checksum. */
+export interface ModelParts {
+  parts: string[];
+  bytes: number;
+  sha256: string;
+}
+
 /** Model bytes from the browser cache, or downloaded once (with progress) and cached. */
 export async function loadModelBytes(meta: ModelMeta, onProgress?: (loaded: number, total: number) => void, id: string = DEFAULT_CT_MODEL): Promise<ArrayBuffer> {
-  const MODEL_BASE = modelBase(id);
+  return loadModelBytesFrom(modelBase(id), meta, onProgress);
+}
+
+/** Like loadModelBytes, for model files under any base URL of the app (e.g. the brain models). */
+export async function loadModelBytesFrom(base: string, meta: ModelParts, onProgress?: (loaded: number, total: number) => void): Promise<ArrayBuffer> {
   const cache = typeof caches !== "undefined" ? await caches.open(CACHE).catch(() => null) : null;
-  // Remove older versions of the model (different checksum) from the cache.
-  if (cache) {
-    const tag = `sha=${meta.sha256.slice(0, 16)}`;
-    for (const req of await cache.keys().catch(() => [] as Request[])) if (req.url.includes(MODEL_BASE) && !req.url.includes(tag)) await cache.delete(req).catch(() => false);
-  }
+  const tag = `sha=${meta.sha256.slice(0, 16)}`;
+  // Remove older versions of these files (different checksum) from the cache.
+  if (cache)
+    for (const req of await cache.keys().catch(() => [] as Request[]))
+      if (meta.parts.some((part) => req.url.includes(`${base}${part}?`)) && !req.url.includes(tag)) await cache.delete(req).catch(() => false);
   const chunks: Uint8Array[] = [];
   let loaded = 0;
   for (const part of meta.parts) {
-    const url = `${MODEL_BASE}${part}?sha=${meta.sha256.slice(0, 16)}`;
-    let res = cache ? await cache.match(url) : undefined;
+    const url = `${base}${part}?${tag}`;
+    const res = cache ? await cache.match(url) : undefined;
     if (!res) {
       const net = await fetch(url);
       if (!net.ok || !net.body) throw new Error(tr("Modell nicht ladbar ({status}).", { status: net.status }));

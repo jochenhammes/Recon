@@ -40,6 +40,11 @@ export function AppShell(props: AppShellProps) {
   const [visited, setVisited] = useState<Set<string>>(() => new Set([current.id]));
   if (!visited.has(current.id)) setVisited(new Set(visited).add(current.id));
   const width = current.wide ? Math.max(panelWidth, WIDE_WIDTH) : panelWidth;
+  // the selected tab stays visible when the rail scrolls (low screens)
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    railRef.current?.querySelector(".nav-item.selected")?.scrollIntoView?.({ block: "nearest" });
+  }, [current.id, panelOpen]);
 
   return (
     <div className="shell">
@@ -52,7 +57,7 @@ export function AppShell(props: AppShellProps) {
         <div className="header-actions">{props.headerActions}</div>
       </header>
       <div className="shell-body">
-        <nav className="nav-rail" aria-label={t("Werkzeuge")}>
+        <nav ref={railRef} className="nav-rail" aria-label={t("Werkzeuge")}>
           {tabs.map((t) => {
             const Icon = t.icon;
             const selected = t.id === current.id && panelOpen;

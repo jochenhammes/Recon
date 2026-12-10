@@ -27,3 +27,7 @@ dist-ssr
 src/__gen/
 vgen*.config.ts
 .asset-cache/
+
+# Normative-map work files (licensed image data, never committed)
+work/
+data/

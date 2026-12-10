@@ -96,13 +96,32 @@
 .nav-rail {
   width: 72px;
   flex-shrink: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
-  padding: 8px 6px;
+  padding: 8px 6px 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
+  /* low screens: the tabs scroll, the panel toggle stays at the bottom */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 52px;
+  scrollbar-width: thin;
+  scrollbar-gutter: auto;
+}
+.nav-rail > .nav-item {
+  flex-shrink: 0;
+}
+.nav-rail > .nav-toggle {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -6px;
+  padding-bottom: 9px;
+  border-radius: 0;
+  background: var(--surface);
 }
 
 .nav-item {

@@ -1,0 +1,48 @@
+{
+ "name": "FastSurferVINN aparc.DKTatlas+aseg (1 mm, 2.5D)",
+ "source": "https://github.com/Deep-MI/FastSurfer (Henschel et al., NeuroImage 2020 and 2022), checkpoints aparc_vinn_{coronal,axial,sagittal}_v2.0.0, Zenodo 10.5281/zenodo.10390573",
+ "license": "Apache-2.0",
+ "input": {
+  "name": "input",
+  "shape": [
+   "n",
+   7,
+   256,
+   256
+  ],
+  "scale": "conformed uint8 / 255"
+ },
+ "output": {
+  "name": "logits",
+  "classes": 79,
+  "note": "sagittal network output (51 classes) mapped to the 79 classes inside the graph"
+ },
+ "viewWeight": {
+  "coronal": 0.4,
+  "axial": 0.4,
+  "sagittal": 0.2
+ },
+ "views": {
+  "coronal": {
+   "parts": [
+    "coronal.onnx"
+   ],
+   "bytes": 7447242,
+   "sha256": "9e34968ba10dff25953fb8dde03e87fc8b86608e93a2567dd62c7161634b0ca5"
+  },
+  "axial": {
+   "parts": [
+    "axial.onnx"
+   ],
+   "bytes": 7447242,
+   "sha256": "09c63667aa0d080a006673075ae26089e5cce9dd18aba8cf73e91d964ca53acb"
+  },
+  "sagittal": {
+   "parts": [
+    "sagittal.onnx"
+   ],
+   "bytes": 7442493,
+   "sha256": "2bb2182b9f0722e6a7f7e17e2963498ea0f9ff3f47687ddc367e16a48012220c"
+  }
+ }
+}
