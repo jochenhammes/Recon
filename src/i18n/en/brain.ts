@@ -67,4 +67,6 @@ export const brain: Record<string, string> = {
   "T1 auf 1 mm (256³) umrechnen": "Resampling T1 to 1 mm (256³)",
   "Nachbearbeitung (Hemisphären, Hirnmaske)": "Post-processing (hemispheres, brain mask)",
   "Inferenz {plane} ({label})": "Inference {plane} ({label})",
+  "Laplace-Potential im Kortex": "Laplace potential in the cortex",
+  "Weglängen entlang der Feldlinien": "Path lengths along the field lines",
 };

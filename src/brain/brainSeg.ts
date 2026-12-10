@@ -106,7 +106,17 @@ export const FASTSURFER_LUT: [number, string][] = [
 /** Cortical parcels the network predicts for the left label only; FastSurfer splits them by hemisphere. */
 export const SPLIT_CORTEX = [1003, 1006, 1007, 1008, 1009, 1011, 1015, 1018, 1019, 1020, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1034, 1035];
 
-/** All 31 DKT cortical parcel names (without hemisphere) of the split segmentation. */
+/**
+ * Labels of the post-processed segmentation (aparc.DKTatlas+aseg, 96 labels incl. background): the 79 network
+ * classes plus the right-hemisphere parcels created by splitting the left-only classes.
+ */
+export function brainLabelMap(): Map<number, string> {
+  const m = new Map<number, string>(FASTSURFER_LUT);
+  for (const l of SPLIT_CORTEX) m.set(l + 1000, (m.get(l) ?? "").replace("ctx-lh-", "ctx-rh-"));
+  m.delete(0);
+  return new Map([...m].sort((a, b) => a[0] - b[0]));
+}
+
 export const isCortex = (label: number) => label >= 1000 && label < 3000;
 export const isCerebralWm = (label: number) => label === 2 || label === 41 || label === 77;
 
