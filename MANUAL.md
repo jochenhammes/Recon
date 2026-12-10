@@ -1,7 +1,7 @@
 # Recon Studio – Handbuch
 
 Schritt-für-Schritt-Anleitungen für alle Funktionen. Die Bilder zeigen synthetische Phantome bzw. öffentliche
-Beispieldaten; die Abbildung in Kapitel 9 stammt aus einer realen xSPECT/CT-Dosimetrie (ohne Patientenkennung).
+Beispieldaten; die Abbildung in Kapitel 10 stammt aus einer realen xSPECT/CT-Dosimetrie (ohne Patientenkennung).
 
 **Inhalt**
 1. [Oberfläche](#1-oberfläche)
@@ -11,18 +11,19 @@ Beispieldaten; die Abbildung in Kapitel 9 stammt aus einer realen xSPECT/CT-Dosi
 5. [Koregistrierung (Patientenraum)](#5-koregistrierung-patientenraum)
 6. [Standardraum (MNI), Atlas und SUVR](#6-standardraum-mni-atlas-und-suvr)
 7. [Centiloid](#7-centiloid)
-8. [Kinetik (dynamisches PET)](#8-kinetik-dynamisches-pet)
-9. [Dosimetrie (SPECT/CT)](#9-dosimetrie-spectct)
-10. [CT-Organsegmentierung](#10-ct-organsegmentierung)
-11. [Segmentierung & Läsionen](#11-segmentierung--läsionen)
-12. [VOI Analyse und Label-Analyse](#12-voi-analyse-und-label-analyse)
+8. [Kortexdicke](#8-kortexdicke)
+9. [Kinetik (dynamisches PET)](#9-kinetik-dynamisches-pet)
+10. [Dosimetrie (SPECT/CT)](#10-dosimetrie-spectct)
+11. [CT-Organsegmentierung](#11-ct-organsegmentierung)
+12. [Segmentierung & Läsionen](#12-segmentierung--läsionen)
+13. [VOI Analyse und Label-Analyse](#13-voi-analyse-und-label-analyse)
     – [IMCALC: voxelweise Rechnung](#imcalc-voxelweise-rechnung)
-13. [Bearbeiten](#13-bearbeiten)
-14. [DICOM-Header](#14-dicom-header)
-15. [Export](#15-export)
-16. [Tipps und Fehlerbehebung](#16-tipps-und-fehlerbehebung)
-17. [Lizenz](#17-lizenz)
-18. [Impressum und Datenschutz](#18-impressum-und-datenschutz)
+14. [Bearbeiten](#14-bearbeiten)
+15. [DICOM-Header](#15-dicom-header)
+16. [Export](#16-export)
+17. [Tipps und Fehlerbehebung](#17-tipps-und-fehlerbehebung)
+18. [Lizenz](#18-lizenz)
+19. [Impressum und Datenschutz](#19-impressum-und-datenschutz)
 
 ---
 
@@ -436,7 +437,68 @@ Bereich **SUVR & Centiloid** (Leiste: *SUVR & Centiloid*), Karte **Centiloid**.
 
 ---
 
-## 8. Kinetik (dynamisches PET)
+## 8. Kortexdicke
+
+Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT geladen ist.
+
+**Was die App rechnet**
+
+1. **Gehirnsegmentierung** mit FastSurferVINN (Henschel et al. 2020/2022, Apache-2.0) direkt im Browser:
+   - Das T1 wird auf 1 mm (256³) umgerechnet.
+   - Das Netz rechnet in drei Schnittrichtungen; die Ergebnisse werden gemittelt.
+   - Ergebnis: 95 Strukturen, darunter die 62 Kortexregionen des DKT-Atlas sowie weiße Substanz und Kerne.
+2. **Dicke** nach der Laplace-Methode (Jones 2000; Yezzi & Prince 2003):
+   - Zwischen der weißen Substanz (Potential 0) und der Außengrenze des Kortex (1) wird die Laplace-Gleichung gelöst.
+   - Die Dicke ist die Länge der Feldlinien von innen nach außen.
+   - Aneinanderliegende Sulkuswände ohne sichtbaren Liquor werden getrennt.
+   - Ergebnis: eine Dickenkarte in mm im Patientenraum.
+3. **Regionale Werte**:
+   - Mittel über die mittlere Kortexschicht jeder DKT-Region, sodass Randvoxel das Ergebnis nicht verzerren.
+   - Dazu je Hemisphäre und global.
+4. Optional **MNI-Raum**:
+   - Das T1 wird nichtlinear auf MNI152 2009c (2 mm) normalisiert, mit festen Einstellungen, damit Patient und Normdaten gleich behandelt werden.
+   - Die Dicke wird geglättet (FWHM 8 mm, nur innerhalb des Kortex) und übertragen.
+
+**Schritt für Schritt**
+
+1. T1 wählen: 3D, möglichst MPRAGE oder SPGR, etwa 1 mm, ohne Kontrastmittel.
+2. *Auch im MNI-Raum* anhaken (Standard), wenn eine Karte im Standardraum oder ein Normvergleich gewünscht ist.
+3. Für den **Normvergleich** Alter, Geschlecht und Feldstärke angeben. Bei DICOM sind die Werte aus dem Header vorbelegt.
+4. *Kortexdicke berechnen*. Die Rechnung dauert einige Minuten, mit WebGPU weniger. Der Fortschritt steht in der Karte und in der Aktivitätsanzeige.
+
+**Ergebnis**
+
+- **Datensätze:**
+  - *Gehirnsegmentierung (DKT)*: Labelbild mit Regionsnamen.
+  - *Kortexdicke*: mm, im Patientenraum.
+  - Mit MNI zusätzlich *Kortexdicke (MNI, geglättet)*; die Anzeige wechselt in den MNI-Raum.
+- **Mit Normdaten:**
+  - *Kortexdicke Mittelwert (IXI, Alter, Geschlecht, Feldstärke)* und *Kortexdicke SD (…)*: die erwartete Dicke gesunder Kontrollen für dieses Profil.
+  - *Kortexdicke z*: (Patient − Mittelwert) / SD je Voxel.
+  - Die z-Karte ist nur dort definiert, wo mindestens 80 % der Kontrollen Kortex hatten.
+  - Mittelwert und SD tragen „Mittelwert“ und „SD“ im Namen. **IMCALC** erkennt sie deshalb für eigene z-Rechnungen automatisch.
+- **Tabelle:**
+  - global, je Hemisphäre und je DKT-Region: Dicke, mit Normdaten auch Erwartung und z (z ≤ −2 ist hervorgehoben), Volumen der Region;
+  - groß anzeigbar und als CSV exportierbar.
+- Das Ergebnis wird in der Projektdatei gespeichert.
+
+**Normdaten**
+
+- **Herkunft:** IXI-Datensatz, etwa 560 gesunde Erwachsene von 20–86 Jahren aus drei Londoner Kliniken (1,5 T und 3 T), CC BY-SA 3.0. Er wurde mit genau dieser Pipeline ausgewertet (`scripts/normative`).
+- **Modell je Voxel und Region:** Dicke = β₀ + β₁·a + β₂·a² + β₃·weiblich + β₄·[3 T], mit a = (Alter − 50)/10. Die Streuung hängt linear vom Alter ab.
+- **Fehlende Normkarten:** Liegen sie nicht bei, rechnet die Karte nur die Dicke.
+
+**Grenzen**
+
+- Forschungswerkzeug, nicht für die Diagnostik zugelassen.
+- **Bildqualität:** Bewegung, Kontrastmittel, Tumoren, Infarkte und starke Atrophie können Segmentierung und Dicke verfälschen. Die Segmentierung deshalb immer ansehen.
+- **Abweichende Werte:** Eine globale Dicke außerhalb von 1,5–3,5 mm erzeugt eine Warnung.
+- **Gültigkeit der Normdaten:** Sie gelten für T1-Sequenzen wie bei IXI und für Erwachsene von 20–86 Jahren. Außerhalb dieses Bereichs sind die Erwartungswerte extrapoliert.
+- **Voxelbasierte Methode:** Die Werte sind nicht identisch mit FreeSurfer-Oberflächenwerten. Ein Vergleich gelingt nur innerhalb derselben Methode.
+
+---
+
+## 9. Kinetik (dynamisches PET)
 
 Referenzregion-Modelle für dynamische Hirn-PET-Daten, ohne Blutentnahme. Nachbau ausgewählter Teile eines MATLAB-Pakets der
 wissenschaftlichen Arbeitsgruppe MMNI der Universität zu Köln, deren Alumnus der Autor dieser App ist
@@ -528,7 +590,7 @@ Die Frames sollten zerfallskorrigiert sein; bei nicht korrigierten DICOM-Daten w
 
 ---
 
-## 9. Dosimetrie (SPECT/CT)
+## 10. Dosimetrie (SPECT/CT)
 
 Energiedosis (Gy) für Radionuklidtherapien (**Lu-177, Tb-161, I-131, Y-90**) aus 1–4 quantitativen SPECT/CT- oder
 PET/CT-Zeitpunkten – je Organ und Läsion, als Voxel-Dosiskarte mit Dosis-Volumen-Histogramm, mit BED, Unsicherheit
@@ -541,7 +603,7 @@ unabhängig prüfen.
 Unsicherheit der Dosis, Ergebnistabelle aller Regionen und Bericht; rechts xSPECT Quant (Bq/ml) mit CT, Organkarte und
 Läsion im Viewer.*
 
-### 9.1 Überblick
+### 10.1 Überblick
 
 Der Ablauf folgt dem MIRD-/EANM-Schema:
 
@@ -558,7 +620,7 @@ SPECT/PET je Zeitpunkt ──► Aktivität (MBq) je Region ──► Zeit-Aktiv
 - Die Dosimetrie rechnet immer mit **Counts** bzw. **Bq/ml**, unabhängig vom Umschalter *SUV | Counts/Bq/ml* im
   Viewer.
 
-### 9.2 Voraussetzungen
+### 10.2 Voraussetzungen
 
 **Bilddaten je Zeitpunkt**
 
@@ -590,7 +652,7 @@ Kalibrierfaktor in cps/MBq für genau diese Kamerakonfiguration (Kamera,
 Kollimator, Energiefenster, Rekonstruktion), aus einer Phantommessung – in der App aus einer Phantomaufnahme
 bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphantom für kleine Läsionen.
 
-### 9.3 Schritt für Schritt
+### 10.3 Schritt für Schritt
 
 **Schritt 1 – Daten laden**
 1. Bereich **Daten**: alle SPECTs und CTs der Therapie laden (DICOM-Ordner oder Dateien, beliebig viele).
@@ -601,7 +663,7 @@ bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphan
 
 **Schritt 2 – Organe segmentieren** (auf T1; je Zeitpunkt nur für „Organkarte je Zeitpunkt“)
 1. Bereich **Segmentierung & Läsionen** → Karte *CT-Organsegmentierung*: CT wählen, Modell wählen, *Organe segmentieren*
-   ([Abschnitt 10](#10-ct-organsegmentierung)). Alternativ direkt in der Dosimetrie in der Zeitpunkt-Karte bei
+   ([Abschnitt 11](#11-ct-organsegmentierung)). Alternativ direkt in der Dosimetrie in der Zeitpunkt-Karte bei
    *Organe* auf *segmentieren*.
    - **TotalSegmentator 3 mm** (Standard, 117 Strukturen) passt für jedes CT.
    - Die **1,5-mm-Modelle** (TotalSegmentator Organe, MOOSE) sind etwas genauer bei kleinen Organen, brauchen etwa die
@@ -779,7 +841,7 @@ bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphan
   DVH-Kennwerte, Methodenvergleich, Kurven als Grafik, Methodik und Quellen.
 - **CSV** der Tabelle (Schritt 8), **Dosiskarte** als NIfTI (Bereich *Export*), **Projektdatei** (.recon) mit allem.
 
-### 9.4 Formeln
+### 10.4 Formeln
 
 | Größe | Formel |
 |---|---|
@@ -794,7 +856,7 @@ bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphan
 | Unsicherheit | u(D)/D = √(u_Fit² + u_Kalibr.² + u_RC² + u_Volumen²), k = 1 |
 | Akaike-Gewicht | wᵢ = e^(−Δᵢ/2) / Σⱼ e^(−Δⱼ/2), Δᵢ = AICcᵢ − min AICc |
 
-### 9.5 Plausibilitätsprüfung
+### 10.5 Plausibilitätsprüfung
 
 - **Zeitpunkte:** Reihenfolge und Stunden p.i. passen zum Therapieprotokoll; Injektionszeit stimmt.
 - **Aktivität im Sichtfeld** (Zeitpunkt-Karte aufklappen): Anteil der injizierten Aktivität plausibel und über die
@@ -808,7 +870,7 @@ bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphan
   β-Reichweite); bei großen Organen sollten beide nahe beieinander liegen.
 - **Labelbilder geändert – neu messen** darf vor dem Bericht nicht mehr angezeigt werden.
 
-### 9.6 Häufige Probleme
+### 10.6 Häufige Probleme
 
 | Problem | Ursache | Lösung |
 |---|---|---|
@@ -823,7 +885,7 @@ bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphan
 | 1,5-mm-Organmodell bricht ab | CT zu groß für den Browser-Speicher | 3-mm-Modell oder CT zuschneiden (*Bearbeiten → VOI → Auf VOI zuschneiden*) |
 | Läsion fehlt in der Dosimetrie | in *Segmentierung & Läsionen* nicht bestätigt oder ohne Partner zu T1 | dort bestätigen bzw. Zuordnung in *Regionen* korrigieren, neu messen |
 
-### 9.7 Grenzen
+### 10.7 Grenzen
 
 - Keine Monte-Carlo-Rechnung; Photonen-Kreuzdosis zwischen Organen nur über einen Kernel; in Lunge und Knochen ist auch
   die Faltung mit Wasserkernel nur eine Näherung (bei I-131 unterschätzt die lokale Deposition dort deutlich).
@@ -833,7 +895,7 @@ bestimmbar (Schritt 6). Optional Recovery-Koeffizienten (RC) aus einem Kugelphan
 - Knochenmark, Speichel- und Tränendrüsen sind nicht in der CT-Segmentierung enthalten (eigene Segmentierung laden).
 - BED-Formel für monoexponentielle Auswaschung; α/β- und Reparaturwerte außer den Nieren-Vorgaben selbst eintragen.
 
-### 9.8 Quellen
+### 10.8 Quellen
 
 MIRD-Pamphlet 23 und 26 (quantitative SPECT, Lu-177); EANM-Empfehlungen 2022 zur Dosimetrie von Lu-177-SSTR- und
 PSMA-Liganden; EANM-Leitfaden zur Unsicherheitsanalyse (Gear et al., EJNMMI Physics 2018); Hänscheid et al. und Madsen
@@ -843,7 +905,7 @@ et al. (ein Zeitpunkt); Lanconelli et al., Phys Med Biol 2012 (Voxel-S-Werte); I
 ---
 
 
-## 10. CT-Organsegmentierung
+## 11. CT-Organsegmentierung
 
 ![Segmentierung läuft](docs/images/20-ct-segmentierung-laeuft.jpg)
 
@@ -886,7 +948,7 @@ fast vollständiges Versagen).
 
 ---
 
-## 11. Segmentierung & Läsionen
+## 12. Segmentierung & Läsionen
 
 ![Einstellungen Tumorlast](docs/images/22-tumorlast-einstellungen.jpg)
 
@@ -991,7 +1053,7 @@ Auswahl, Ergebnisse und Bestätigungen werden im Projekt gespeichert.
 
 ---
 
-## 12. VOI Analyse und Label-Analyse
+## 13. VOI Analyse und Label-Analyse
 
 Bereich **VOI Analyse**.
 
@@ -999,7 +1061,7 @@ Bereich **VOI Analyse**.
 Tumorlast) öffnet sie groß über dem Viewer – mit Suche, Sortierung per Klick auf den Spaltenkopf und **CSV**-Export.
 Ein Klick auf eine Zeile wirkt wie in der kleinen Tabelle (z. B. Region ins Histogramm). Schließen mit ✕ oder Esc.
 
-### 11.1 Alle Datensätze und Detailanalyse
+### 12.1 Alle Datensätze und Detailanalyse
 
 ![Übersicht aller Datensätze](docs/images/30-analyse-alle-datensaetze.png)
 
@@ -1010,7 +1072,7 @@ Ein Klick auf eine Zeile wirkt wie in der kleinen Tabelle (z. B. Region ins Hist
 3. **Detailanalyse**: Einheit (Originalwerte oder **SUV** aus dem DICOM-Header), Statistik und **Histogramm**
    (Bins, log. Skala, *ohne unterste Bin*).
 
-### 11.2 Label-Analyse
+### 12.2 Label-Analyse
 
 ![Label-Analyse](docs/images/31-label-analyse-karte.png)
 
@@ -1064,7 +1126,7 @@ Ablauf Z-Karten: Kontrollen in den Standardraum bringen → *Gruppe* → Mittelw
 Differenzbilder ebenfalls mit symmetrischem Fenster. Namen werden vorgeschlagen und lassen sich ändern; die Karte
 *Ergebnisse* listet alle Ergebnisse der Sitzung (*einblenden*).
 
-## 13. Bearbeiten
+## 14. Bearbeiten
 
 ![VOI-Kugel am Fadenkreuz](docs/images/40-bearbeiten-voi.jpg)
 
@@ -1077,7 +1139,7 @@ Bereich **Bearbeiten**. Die Werte-Operationen (Grenzwert ersetzen, begrenzen, li
    Statistik (Volumen, Mittel, Max, Min, Peak 1 ml); *Bereich innen/außen*, *Aktion* (Wert setzen, skalieren) →
    *Auf VOI anwenden*; *Auf VOI zuschneiden*; *VOI löschen*.
 2. **Triple-Window-CT** (Karte aufklappen; braucht ein CT und seine Organkarte aus der CT-Organsegmentierung,
-   [Abschnitt 10](#10-ct-organsegmentierung)): erzeugt einen künstlichen CT-Datensatz für den schnellen anatomischen
+   [Abschnitt 11](#11-ct-organsegmentierung)): erzeugt einen künstlichen CT-Datensatz für den schnellen anatomischen
    Überblick in **einem** Fenster. Alle Voxel stehen im Weichteilfenster (Standard 40/400); Voxel der Lungen und der
    Trachea werden so umgerechnet, dass sie wie im Lungenfenster (−600/1500) erscheinen, Voxel des Skeletts wie im
    Knochenfenster (300/1500). Fenster als Zentrum/Breite änderbar. Damit die gröbere Organkarte (3 mm) keine
@@ -1107,7 +1169,7 @@ Bereich **Bearbeiten**. Die Werte-Operationen (Grenzwert ersetzen, begrenzen, li
 
 ---
 
-## 14. DICOM-Header
+## 15. DICOM-Header
 
 ![Header-Editor](docs/images/45-dicom-header.jpg)
 
@@ -1128,7 +1190,7 @@ Bereich **Bearbeiten**. Die Werte-Operationen (Grenzwert ersetzen, begrenzen, li
 
 ---
 
-## 15. Export
+## 16. Export
 
 ![Export](docs/images/50-export.jpg)
 
@@ -1163,7 +1225,7 @@ Bereich **Export**, Karte **Dateien exportieren**:
 
 ---
 
-## 16. Tipps und Fehlerbehebung
+## 17. Tipps und Fehlerbehebung
 
 - **Erster Aufruf**: Die Seite lädt sich einmal selbst neu (ein Service Worker aktiviert die „Cross-Origin-Isolation“);
   danach rechnet die CT-Segmentierung auf der CPU mit mehreren Threads (ca. 2–3× schneller). In privaten Fenstern
@@ -1186,7 +1248,7 @@ Bereich **Export**, Karte **Dateien exportieren**:
 
 ---
 
-## 17. Lizenz
+## 18. Lizenz
 
 Recon Studio ist freie Software unter der **Apache License 2.0**, Copyright 2026 Jochen Hammes. Die App darf – auch
 kommerziell – genutzt, verändert und weitergegeben werden, solange Lizenztext und Hinweise (`LICENSE`, `NOTICE`)
@@ -1213,7 +1275,7 @@ Alle Ergebnisse sind von Fachpersonal mit zugelassener Software zu prüfen.
 
 ---
 
-## 18. Impressum und Datenschutz
+## 19. Impressum und Datenschutz
 
 ### Impressum
 
