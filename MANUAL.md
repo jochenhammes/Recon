@@ -31,7 +31,7 @@ Beispieldaten; die Abbildung in Kapitel 10 stammt aus einer realen xSPECT/CT-Dos
 
 ![Startbildschirm](docs/images/01-start.jpg)
 
-- **Linke Leiste**: die Arbeitsbereiche *Daten, Ansicht, Koregistrierung, Standardraum, SUVR & Centiloid, Kinetik,
+- **Linke Leiste**: die Arbeitsbereiche *Daten, Ansicht, Koregistrierung, Standardraum, SUVR & Centiloid, Kortexdicke, Kinetik,
   Dosimetrie, Segmentierung & Läsionen, VOI Analyse, IMCALC, Bearbeiten, Header, Export*. Ein Klick auf den aktiven Bereich klappt das Seitenpanel ein und aus
   (ebenso das Symbol unten links). Ausgegraute Bereiche nennen im Tooltip den Grund (z. B. „Header nur für DICOM“).
   Beim Wechsel des Bereichs bleibt alles erhalten – laufende Berechnungen, Ergebnisse, aufgeklappte Karten.

@@ -53,7 +53,7 @@ describe("markdown for the manual", () => {
     const links = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
     const missing = links.filter((l) => !ids.has(l));
     expect(missing).toEqual([]);
-    expect(html).toContain("9-dosimetrie-spectct");
+    expect(html).toContain("10-dosimetrie-spectct");
   });
 });
 
