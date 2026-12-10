@@ -7,7 +7,8 @@ import { IDENTITY_PARAMS, applyMat4, matrixFromParams, transformedWorldToVoxel }
 import { resampleInto } from "../resample/resample";
 import { Volume3D } from "../viewer/volume";
 import { parseNifti1 } from "../viewer/volumeLoader";
-import { runCentaurPipeline } from "./pipeline";
+import { runCentaurPipeline, tissueOnTemplate } from "./pipeline";
+import { tissueFromLabels } from "./tissue";
 import { type CentaurRois, type MaskName, roiMeans } from "./rois";
 
 const load = (name: string) => {
@@ -49,6 +50,14 @@ function boxBlur(src: Float32Array, v: Volume3D, r: number): Float32Array {
   }
   return a;
 }
+
+describe("subject tissue mask", () => {
+  it("FastSurfer labels: ventricles, CSF, plexus and background are not tissue", () => {
+    const grid = { nx: 4, ny: 3, nz: 1, geometry: { origin: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [[number, number, number], [number, number, number], [number, number, number]], spacing: [1, 1, 1] as [number, number, number] } };
+    const labels = [0, 2, 3, 4, 17, 24, 31, 43, 1035, 77, 8, 15];
+    expect(Array.from(tissueFromLabels(labels, grid).data)).toEqual([0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0]);
+  });
+});
 
 describe("CenTauR pipeline (phantom, MR route)", () => {
   it("recovers ROI SUVRs after a known misplacement of the head", () => {
@@ -93,5 +102,16 @@ describe("CenTauR pipeline (phantom, MR route)", () => {
       expect(Math.abs(r.suvr / expected - 1), `${r.roi}: ${r.suvr.toFixed(3)} vs ${expected.toFixed(3)}`).toBeLessThan(0.03);
     }
     expect(out.result.rois.map((r) => r.roi)).toEqual(["Universal", "MetaTemporal", "MesialTemporal", "Temporoparietal", "Frontal"]);
+
+    // A tissue mask in the subject frame (the moved brain mask) comes back onto the template brain mask.
+    const brainVol = new Volume3D(Float32Array.from(brain), template.nz, template.ny, template.nx, [2, 2, 2], template.geometry);
+    const back = tissueOnTemplate(move(brainVol), out.normalization);
+    let both = 0, a = 0, b = 0;
+    for (let o = 0; o < back.length; o++) {
+      a += back[o];
+      b += brain[o];
+      if (back[o] && brain[o]) both++;
+    }
+    expect((2 * both) / (a + b)).toBeGreaterThan(0.95);
   }, 300000);
 });

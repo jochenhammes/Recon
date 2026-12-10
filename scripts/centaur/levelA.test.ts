@@ -7,11 +7,17 @@
  *   CenTauR_results_<tracer>.csv (default data/centaur);
  * - CENTAUR_TRACER: MK6240 (default) or FTP; CENTAUR_DIR: image folder (default lower-case tracer);
  * - CENTAUR_SUBJECTS: comma-separated ids (default: all in the CSV);
- * - CENTAUR_VARIANTS: comma-separated of affine, affine-gm, warp, warp-gm (default affine,affine-gm).
+ * - CENTAUR_VARIANTS: comma-separated of affine, affine-gm, affine-seg, warp, warp-gm, warp-seg (default affine,affine-gm);
+ *   "-gm": template GM + WM; "-seg": the subject's own FastSurferVINN tissue mask (needs onnxruntime-node, see
+ *   scripts/normative/README.md; cached in $CENTAUR_DATA/seg/<id>.tissue.gz).
  * Writes per-subject rows and the summary to $CENTAUR_DATA/results/ (licensed derivative: stays local).
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { segmentConformed } from "../../src/brain/brainSegRun";
+import { conformT1 } from "../../src/brain/conform";
+import { tissueFromLabels } from "../../src/centaur/tissue";
+import { env, loadOrt, viewOpener } from "../normative/common";
 import { describe, expect, it } from "vitest";
 import { worldToVoxelTransform } from "../../src/core/geometry";
 import { resampleInto } from "../../src/resample/resample";
@@ -37,6 +43,26 @@ const nii = (path: string) => {
   return parseNifti1(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer).volume;
 };
 const tpl = (name: string) => nii(`public/templates/${name}`);
+
+let openView: ReturnType<typeof viewOpener> | undefined;
+/** Subject tissue mask (FastSurferVINN on the conformed grid), computed once and cached. */
+async function subjectTissue(id: string, t1: Volume3D): Promise<Volume3D> {
+  const conf = conformT1(t1);
+  const cache = `${DATA}/seg/${id}.tissue.gz`;
+  let labels: Uint8Array;
+  if (existsSync(cache)) labels = new Uint8Array(gunzipSync(readFileSync(cache)));
+  else {
+    openView ??= viewOpener(loadOrt(), env("ORT_EP", "cpu"), Number(env("THREADS", "2")));
+    const t0 = performance.now();
+    const seg = await segmentConformed(conf.data, openView, { batch: Number(env("BATCH", "4")) });
+    const tissue = tissueFromLabels(seg.labels, conf.grid).data;
+    labels = Uint8Array.from(tissue);
+    mkdirSync(`${DATA}/seg`, { recursive: true });
+    writeFileSync(cache, gzipSync(labels));
+    console.log(`segmented ${id} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+  }
+  return tissueFromLabels(Array.from(labels, (v) => (v ? 2 : 0)), conf.grid);
+}
 
 describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level A (${TRACER})`, () => {
   it("app MR route against the standard method", async () => {
@@ -65,6 +91,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
         continue;
       }
       const petV = nii(pet), t1V = nii(t1);
+      const tissue = VARIANTS.some((v) => v.endsWith("-seg")) ? await subjectTissue(s.SubjectID, t1V) : undefined;
       for (const variant of VARIANTS) {
         const t0 = performance.now();
         const out = runCentaurPipeline({
@@ -77,6 +104,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
           route: "mr",
           warp: variant.startsWith("warp") ? {} : false,
           parenchyma: variant.endsWith("-gm") ? gate : undefined,
+          subjectTissue: variant.endsWith("-seg") ? tissue : undefined,
         });
         const sec = (performance.now() - t0) / 1000;
         for (const r of out.result.rois) {
