@@ -61,4 +61,10 @@ export const brain: Record<string, string> = {
   "nur Kortex, nach Ruhe-Netzwerken (Yeo 7)": "cortex only, by resting-state networks (Yeo 7)",
   "„BN_Atlas_246_1mm.nii.gz“ und die Tabelle „BN_Atlas_246_LUT.txt“ zusammen auswählen.": "Select “BN_Atlas_246_1mm.nii.gz” and the table “BN_Atlas_246_LUT.txt” together.",
   "„{path}“ konnte nicht geladen werden ({status}).": "“{path}” could not be loaded ({status}).",
+  "koronar": "coronal",
+  "axial": "axial",
+  "sagittal": "sagittal",
+  "T1 auf 1 mm (256³) umrechnen": "Resampling T1 to 1 mm (256³)",
+  "Nachbearbeitung (Hemisphären, Hirnmaske)": "Post-processing (hemispheres, brain mask)",
+  "Inferenz {plane} ({label})": "Inference {plane} ({label})",
 };

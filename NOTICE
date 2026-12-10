@@ -38,6 +38,11 @@ Model weights (public/models), converted to ONNX
   nnU-Net: Isensee F et al., Nature Methods 2021;18:203-211 (Apache License 2.0).
 - MOOSE 3 clin_ct_organs, weights CC BY 4.0 (code Apache License 2.0).
   Shiyam Sundar LK et al., J Nucl Med 2022. https://github.com/ENHANCE-PET/MOOSE
+- FastSurferVINN aparc.DKTatlas+aseg (brain MRI, 1 mm, three views), code and
+  weights Apache License 2.0 (doi:10.5281/zenodo.10390573). Henschel L et al.,
+  NeuroImage 2020;219:117012 and NeuroImage 2022;251:118933.
+  https://github.com/Deep-MI/FastSurfer. The post-processing in
+  src/brain/conform.ts and src/brain/segPostprocess.ts is ported from FastSurfer.
 See the NOTICE.txt file in each model directory.
 
 -------------------------------------------------------------------------------

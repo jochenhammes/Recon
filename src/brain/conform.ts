@@ -1,6 +1,6 @@
 import { applyWorldToVoxel, type Vec3, type VolumeGeometry, volumeCenter, worldToVoxelTransform } from "../core/geometry";
 import { resampleInto, type TargetGrid } from "../resample/resample";
-import type { Volume3D } from "../viewer/volume";
+import type { VoxelGrid } from "../viewer/types";
 
 /**
  * "Conformed" brain grid as FastSurfer uses it (Henschel et al. 2020, Deep-MI/FastSurfer, Apache-2.0):
@@ -76,7 +76,7 @@ export function robustScale(data: ArrayLike<number>, dstMax = 255, fHigh = 0.999
 }
 
 /** Resamples a T1 onto the conformed grid (trilinear) and scales it like FastSurfer. */
-export function conformT1(t1: Volume3D, onProgress?: (f: number) => void): Conformed {
+export function conformT1(t1: VoxelGrid, onProgress?: (f: number) => void): Conformed {
   const grid = conformedGrid(volumeCenter(t1.geometry, [t1.nx, t1.ny, t1.nz]));
   const w2v = worldToVoxelTransform(t1.geometry);
   const mapped = resampleInto(t1, w2v, grid, "linear", onProgress);

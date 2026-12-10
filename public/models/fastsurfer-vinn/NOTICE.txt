@@ -1,0 +1,8 @@
+FastSurferVINN (aparc.DKTatlas+aseg, 1 mm, views coronal/axial/sagittal, checkpoints v2.0.0)
+Deep-MI, German Center for Neurodegenerative Diseases (DZNE) - https://github.com/Deep-MI/FastSurfer
+Henschel L et al. FastSurfer - a fast and accurate deep learning based neuroimaging pipeline. NeuroImage 2020;219:117012.
+Henschel L, Kuegler D, Reuter M. FastSurferVINN: Building resolution-independence into deep learning segmentation
+methods - a solution for HighRes brain MRI. NeuroImage 2022;251:118933.
+Code and model weights: Apache License 2.0 (weights: Zenodo, doi:10.5281/zenodo.10390573).
+Converted to ONNX for Recon Studio (opset 17; MaxUnpool2d replaced by nearest upsampling x argmax mask,
+numerically identical; sagittal 51-class output mapped to 79 classes inside the graph). No retraining.
