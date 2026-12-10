@@ -13,5 +13,7 @@ export default defineConfig({
     pool: "forks",
     // one process: the scripts use all cores themselves; parallel runs are started with SHARD
     fileParallelism: false,
+    // print progress immediately instead of buffering it until the run ends
+    disableConsoleIntercept: true,
   },
 });

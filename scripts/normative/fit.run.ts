@@ -47,17 +47,20 @@ function qcExclusions(recs: Rec[]): Map<string, string> {
   }
   const slope = sxx ? sxy / sxx : 0;
   const res = recs.map((r) => r.global - (my + slope * (r.age - mx)));
-  const checks: [string, number[]][] = [
-    ["Dicke global (altersbereinigt)", res],
-    ["Kortexvolumen", recs.map((r) => r.qc.cortexMl)],
-    ["Normalisierung (Ähnlichkeit)", recs.map((r) => r.qc.cost?.after ?? NaN)],
+  // [name, values, one-sided: only high values are bad (normalization cost)]
+  const checks: [string, number[], boolean][] = [
+    ["Dicke global (altersbereinigt)", res, false],
+    ["Kortexvolumen", recs.map((r) => r.qc.cortexMl), false],
+    ["Normalisierung (Kosten)", recs.map((r) => r.qc.cost?.after ?? NaN), true],
   ];
-  for (const [name, v] of checks) {
+  for (const [name, v, upperOnly] of checks) {
     const ok = v.filter(Number.isFinite);
     if (ok.length < 10) continue;
     const m = median(ok), d = mad(ok);
+    if (!(d > 0)) continue; // identical values (e.g. copies): nothing to judge
     recs.forEach((r, i) => {
-      if (Number.isFinite(v[i]) && Math.abs(v[i] - m) > 4 * d && !out.has(r.id)) out.set(r.id, `${name}: ${v[i].toFixed(3)} (Median ${m.toFixed(3)}, MAD ${d.toFixed(3)})`);
+      const dev = upperOnly ? v[i] - m : Math.abs(v[i] - m);
+      if (Number.isFinite(v[i]) && dev > 4 * d && !out.has(r.id)) out.set(r.id, `${name}: ${v[i].toFixed(3)} (Median ${m.toFixed(3)}, MAD ${d.toFixed(3)})`);
     });
   }
   for (const r of recs) if ((r.qc.warp?.foldedFraction ?? 0) > 0.01 && !out.has(r.id)) out.set(r.id, `Faltungen ${(100 * r.qc.warp!.foldedFraction).toFixed(2)} %`);

@@ -36,8 +36,27 @@ export function readTable(path: string): Record<string, string>[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   const head = lines[0];
   const delim = head.includes("\t") ? "\t" : head.split(";").length > head.split(",").length ? ";" : ",";
-  const cells = (l: string) => l.split(delim).map((c) => c.trim().replace(/^"(.*)"$/, "$1"));
-  const keys = cells(head).map((k) => k.toUpperCase());
+  // quote-aware split ("a, b" stays one cell)
+  const cells = (l: string) => {
+    const out: string[] = [];
+    let cur = "", q = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (ch === '"') {
+        if (q && l[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else q = !q;
+      } else if (ch === delim && !q) {
+        out.push(cur.trim());
+        cur = "";
+      } else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  // header names reduced to their first word: "SEX_ID (1=m, 2=f)" → "SEX_ID"
+  const keys = cells(head).map((k) => k.toUpperCase().split(/[\s(]/)[0]);
   return lines.slice(1).map((l) => Object.fromEntries(cells(l).map((c, i) => [keys[i], c])));
 }
 

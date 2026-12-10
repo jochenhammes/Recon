@@ -14,6 +14,16 @@ Danach wird pro Voxel und pro DKT-Region ein Normmodell angepasst:
 
 Das Ergebnis landet in `public/normative/thickness-ixi/`. Die App lädt es von dort.
 
+## Kurzfassung: ein Skript
+
+```sh
+bash scripts/normative/run-mac.sh
+```
+
+Das Skript erledigt alles, was unten beschrieben ist: Pakete installieren, IXI laden und umwandeln, verarbeiten, anpassen. Am Ende steht `ergebnisse-kortexdicke-ixi.zip` im Hauptverzeichnis. Es kann nach einem Abbruch einfach neu gestartet werden. Einstellungen stehen im Kopf des Skripts.
+
+Die folgenden Abschnitte beschreiben die Einzelschritte.
+
 ## Voraussetzungen (Mac mit Apple Silicon)
 
 1. Node.js 22 oder neuer installieren, z. B. mit `brew install node`.
