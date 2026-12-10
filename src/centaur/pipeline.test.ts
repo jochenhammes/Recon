@@ -8,7 +8,7 @@ import { resampleInto } from "../resample/resample";
 import { Volume3D } from "../viewer/volume";
 import { parseNifti1 } from "../viewer/volumeLoader";
 import { runCentaurPipeline, tissueOnTemplate } from "./pipeline";
-import { tissueFromLabels } from "./tissue";
+import { tissueContrastFromLabels, tissueContrastTemplate, tissueFromLabels } from "./tissue";
 import { type CentaurRois, type MaskName, roiMeans } from "./rois";
 
 const load = (name: string) => {
@@ -56,6 +56,8 @@ describe("subject tissue mask", () => {
     const grid = { nx: 4, ny: 3, nz: 1, geometry: { origin: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [[number, number, number], [number, number, number], [number, number, number]], spacing: [1, 1, 1] as [number, number, number] } };
     const labels = [0, 2, 3, 4, 17, 24, 31, 43, 1035, 77, 8, 15];
     expect(Array.from(tissueFromLabels(labels, grid).data)).toEqual([0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0]);
+    expect(Array.from(tissueContrastFromLabels(labels, grid).data)).toEqual([0, 1, 0.5, 0, 0.5, 0, 0, 0, 0.5, 1, 0.5, 0]);
+    expect(Array.from(tissueContrastTemplate([1, 0, 0.5], [0, 1, 0.5]))).toEqual([0.5, 1, 0.75]);
   });
 });
 

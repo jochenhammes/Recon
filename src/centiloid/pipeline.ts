@@ -23,6 +23,11 @@ export interface PipelineInput {
   vois: CentiloidVois;
   calibration: CentiloidCalibration;
   warp?: Partial<WarpOptions> | false;
+  /**
+   * Images the nonlinear warp is estimated on instead of template and T1 (e.g. tissue contrast from a segmentation:
+   * `template` on the template grid, `subject` in the subject's world). The affine step still uses the T1.
+   */
+  warpImages?: { template: Volume3D; subject: Volume3D };
   onStage?: (stage: string) => void;
 }
 
@@ -82,7 +87,13 @@ export function normalizePet(input: NormalizeInput): NormalizeOutput {
   if (input.warp) {
     input.onStage?.("nichtlinear");
     const w = estimateWarp(
-      { template: img(template), subject: img(subject), affine: aff.matrix, weights: input.templateMask, components: input.templateComponents },
+      {
+        template: img(input.warpImages?.template ?? template),
+        subject: img(input.warpImages?.subject ?? subject),
+        affine: aff.matrix,
+        weights: input.templateMask,
+        components: input.templateComponents,
+      },
       { ...DEFAULT_WARP, ...(input.warp ?? {}) },
     );
     n = { ...n, field: w.field, kind: "nonlinear", warp: { foldedFraction: w.foldedFraction, maxDisplacementMm: w.maxDisplacementMm, costBefore: w.costBefore, costAfter: w.costAfter } };
