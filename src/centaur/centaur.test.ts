@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CUT_POINTS, STANDARD_EQUATIONS, TRACERS, biologicalStage, centaurFromMeans, ctrFromSuvr, tauGroup } from "./centaur";
+import { mrCalibration } from "./calibrations";
+import { CUT_POINTS, MR_VALIDATION, STANDARD_EQUATIONS, TRACERS, biologicalStage, centaurFromMeans, ctrFromSuvr, tauGroup } from "./centaur";
 import { ROI_NAMES, type RoiMean } from "./rois";
 
 const mean = (name: RoiMean["name"], m: number): RoiMean => ({ name, mean: m, voxels: 1, volumeMl: 1 });
@@ -47,7 +48,13 @@ describe("CenTauR scale (Moscoso Rial et al. 2026)", () => {
     // Meta Temporal SUVR 1.4 → 101.61·1.4 − 122.2 = 20.05 CTR (positive).
     const means = [mean("Reference", 2), mean("MetaTemporal", 2.8), mean("Temporoparietal", 2.4), mean("MesialTemporal", 2.6), mean("Universal", 2.5)];
     const a = centaurFromMeans(means, "FTP", "mr");
-    expect(a.level).toBe("A");
+    // FTP on the MR route needs its Level-B link; without it the result has no level.
+    expect(a.level).toBeNull();
+    expect(centaurFromMeans(means, "MK6240", "mr").level).toBe("A");
+    expect(centaurFromMeans(means, "PI2620", "mr").level).toBeNull();
+    expect(centaurFromMeans(means, "FTP", "mr", mrCalibration("FTP")).level).toBe("B");
+    expect(MR_VALIDATION.PI2620).toMatchObject({ status: "unvalidated", released: true });
+    expect(TRACERS.filter((t) => MR_VALIDATION[t].released)).toEqual(["FTP", "MK6240", "PI2620"]);
     expect(a.reference).toBe(2);
     const meta = a.rois.find((r) => r.roi === "MetaTemporal")!;
     expect(meta.suvr).toBeCloseTo(1.4, 9);

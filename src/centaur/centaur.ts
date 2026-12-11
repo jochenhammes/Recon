@@ -31,6 +31,23 @@ export const TRACER_WINDOWS: Record<Tracer, [number, number] | null> = {
   GTP1: null,
 };
 
+/**
+ * Status of the app's MR route per tracer, from the GAAIN CenTauR reference data (CENTAUR-PLAN, Phase 1):
+ * - "A": Level A against the standard method, CTR directly from the JPM equations;
+ * - "B": Level-B link to SUVRStd needed (`mrCalibration`), then the JPM equations;
+ * - "unvalidated": no reference data; JPM equations from the paper, the app's SUVR is assumed to match SUVRStd
+ *   (unchecked). `released`: offered in the app.
+ */
+export type Validation = "A" | "B" | "unvalidated";
+
+export const MR_VALIDATION: Record<Tracer, { status: Validation; released: boolean; note: string }> = {
+  FTP: { status: "B", released: true, note: tk("Level B: Kalibrierung an den GAAIN-Referenzdaten (n = 100), Abweichung zur Standardmethode im Mittel 0 CTR.") },
+  MK6240: { status: "A", released: true, note: tk("Level A: entspricht der Standardmethode (GAAIN-Referenzdaten, n = 50).") },
+  PI2620: { status: "unvalidated", released: true, note: tk("Nicht validiert: keine Referenzdaten. Die CTR-Gleichungen stammen aus dem Paper, ob die Messung der App der Standardmethode entspricht, ist ungeprüft. Nur für Forschungszwecke.") },
+  RO948: { status: "unvalidated", released: false, note: tk("Nicht validiert und nicht freigegeben.") },
+  GTP1: { status: "unvalidated", released: false, note: tk("Nicht validiert und nicht freigegeben.") },
+};
+
 export interface CtrEquation {
   slope: number;
   intercept: number;
@@ -148,7 +165,8 @@ export function centaurFromMeans(means: RoiMean[], tracer: Tracer, route: Route,
     const r = rois.find((x) => x.roi === c.roi);
     if (r && Number.isFinite(r.ctr)) flags[c.id] = r.ctr >= c.ctr;
   }
-  const level = route === "mr" ? (calibration?.level ?? "A") : (calibration?.level ?? null);
+  // Level of the result: from the calibration used, else Level A only for a tracer validated as such on the MR route.
+  const level = calibration?.level ?? (route === "mr" && MR_VALIDATION[tracer].status === "A" ? "A" : null);
   const ctr = (r: RoiName) => rois.find((x) => x.roi === r)?.ctr ?? NaN;
   return {
     tracer,

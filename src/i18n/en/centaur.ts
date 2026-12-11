@@ -14,4 +14,8 @@ export const centaur: Record<string, string> = {
   "Staging: Temporoparietal hoch": "Staging: Temporoparietal high",
   "Tau-Gruppe: mittel (ab)": "Tau group: medium (from)",
   "Tau-Gruppe: hoch (über)": "Tau group: high (above)",
+  "Level B: Kalibrierung an den GAAIN-Referenzdaten (n = 100), Abweichung zur Standardmethode im Mittel 0 CTR.": "Level B: calibrated on the GAAIN reference data (n = 100), mean difference to the standard method 0 CTR.",
+  "Level A: entspricht der Standardmethode (GAAIN-Referenzdaten, n = 50).": "Level A: equivalent to the standard method (GAAIN reference data, n = 50).",
+  "Nicht validiert: keine Referenzdaten. Die CTR-Gleichungen stammen aus dem Paper, ob die Messung der App der Standardmethode entspricht, ist ungeprüft. Nur für Forschungszwecke.": "Not validated: no reference data. The CTR equations are taken from the paper; whether the app's measurement matches the standard method has not been checked. For research use only.",
+  "Nicht validiert und nicht freigegeben.": "Not validated and not released.",
 };

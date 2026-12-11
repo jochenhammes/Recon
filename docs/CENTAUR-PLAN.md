@@ -95,7 +95,16 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   - FTP liegt knapp daneben: Steigungen 1,01–1,03, d. h. die App misst bei hohen Werten 1–3 % mehr. Mit linearer
     Interpolation 4 von 5 (Meta Temporal: Achsenabschnitt −2,08). Nächste Schritte: Referenzregion und PET → T1 bei FTP
     prüfen (FTP-Bilder haben andere Auflösung/Glättung), B-Spline-Ordnung (SPM: 4. Grad, wir: 3.).
-- Offen für Phase 0/1: Supplement (Tabelle S1).
+- 11.12.2026: Methode der MR-Route festgelegt: segwarp + Gewebemaske des Probanden + Messung im nativen Raum, PET → T1
+  auf 7 mm geglättetem PET geschätzt (FTP: Steigungen 1,005–1,026, 4 von 5 ROIs Level A). Getestet und verworfen:
+  PET-Glättung vor der Messung (schadet MK-6240), Messung auf dem T1-Raster, Gewebemaske ±1 Voxel, Referenz mit
+  Gewebeschnitt.
+  - Freigabe je Tracer (`MR_VALIDATION`): MK-6240 Level A; FTP Level B (`src/centaur/calibrations.ts`, Leave-one-out
+    in CTR: Steigung 0,985–0,996, R² ≥ 0,985); PI-2620 freigegeben, aber **nicht validiert** (nur Gleichungen aus dem
+    Paper, Ergebnis ohne Level); RO948 und GTP1 nicht freigegeben.
+  - PI-2620 validieren: eigene Aufnahmen (PET + T1) mit `SPM12_Centaur.m` (MATLAB + SPM12) auswerten und gegen die App
+    vergleichen; oder GAAIN nach Referenzdaten fragen.
+- Offen für Phase 0/1: Supplement (Tabelle S1: Messfenster PI-2620, RO948, GTP1).
 
 ## Hintergrund
 
