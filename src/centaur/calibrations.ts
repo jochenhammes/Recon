@@ -1,0 +1,33 @@
+import type { RouteCalibration } from "./centaur";
+
+/**
+ * Calibrations of the app's routes against the standard method (SUVRStd = slope · SUVRapp + intercept per ROI).
+ *
+ * MR route (`nativeRoiMeans` after the segmentation-driven warp, subject tissue mask, PET → T1 estimated on the PET
+ * smoothed with 7 mm FWHM), validated on the GAAIN CenTauR reference data (CENTAUR-PLAN, Phase 1):
+ * - MK-6240 (n = 50): Level A in all five ROIs, no link needed.
+ * - Flortaucipir (n = 100): Level A missed by 1–3 % in slope (Mesial Temporal 1,026). Level-B link fitted on all
+ *   100 subjects; leave-one-out in CTR: slope 0,985–0,996, intercept ≤ 0,64, R² 0,985–0,996.
+ *   Note: the GAAIN FTP set has CU Aβ− and AD Aβ+ only (no CU/MCI Aβ+ group as Level B asks for); the link is
+ *   linear over 0–150 CTR and should be read as a correction of a method that is already close to Level A.
+ */
+export const MR_CALIBRATIONS: RouteCalibration[] = [
+  {
+    route: "mr",
+    tracer: "FTP",
+    level: "B",
+    toStandard: {
+      Universal: { slope: 0.98, intercept: 0.0358 },
+      MetaTemporal: { slope: 0.9895, intercept: 0.0322 },
+      MesialTemporal: { slope: 0.9606, intercept: 0.0611 },
+      Temporoparietal: { slope: 0.9903, intercept: 0.0254 },
+      Frontal: { slope: 0.9863, intercept: 0.0177 },
+    },
+    source: "GAAIN CenTauR FTP calibration data, n = 100 (Recon validation 12/2026)",
+  },
+];
+
+/** The MR-route calibration for a tracer, or undefined (Level A, no link). */
+export function mrCalibration(tracer: RouteCalibration["tracer"]): RouteCalibration | undefined {
+  return MR_CALIBRATIONS.find((c) => c.tracer === tracer);
+}
