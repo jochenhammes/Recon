@@ -16,7 +16,8 @@
  *   on the template grid, PET linear (rows named <variant>); "grid-bs" the same with B-spline PET; "native" in the
  *   subject's conformed 1 mm space like the standard method (`nativeRoiMeans`, B-spline PET, needs -seg);
  *   "native-lin" linear PET; "native-nogate" without tissue cut; "native-refgate" reference cut too; "native-dil<n>" /
- *   "native-ero<n>" tissue mask dilated/eroded by n voxels; "native-s<fwhm>" PET smoothed (Gaussian, mm) first. Rows other than grid are named <variant>:<measure>.
+ *   "native-ero<n>" tissue mask dilated/eroded by n voxels; "native-s<fwhm>" PET smoothed (Gaussian, mm) first;
+ *   "native-t1" on the T1's own voxel grid instead of the conformed 1 mm grid. Rows other than grid are named <variant>:<measure>.
  * - CENTAUR_RES: template grid in mm, 2 (default) or 1 (registration still on 2 mm, PET resampled and measured on 1 mm);
  * - CENTAUR_FRESH=1: start over instead of resuming an existing per-subject file.
  * Writes per-subject rows and the summary to $CENTAUR_DATA/results/ (licensed derivative: stays local).
@@ -92,6 +93,14 @@ async function subjectSeg(id: string, t1: Volume3D, needLabels: boolean): Promis
   return { tissue: tissueFromLabels(labels, conf.grid), contrast: tissueContrastFromLabels(labels, conf.grid) };
 }
 
+/** Tissue mask (conformed grid) on another grid of the same world, linear + ≥ 0.5. */
+function tissueOnGrid(tissue: Volume3D, ref: Volume3D): Volume3D {
+  const g = { nx: ref.nx, ny: ref.ny, nz: ref.nz, geometry: ref.geometry };
+  const d = resampleInto(tissue, worldToVoxelTransform(tissue.geometry), g, "linear");
+  for (let i = 0; i < d.length; i++) d[i] = d[i] >= 0.5 ? 1 : 0;
+  return new Volume3D(d, ref.nz, ref.ny, ref.nx, ref.voxelSpacingMm, ref.geometry);
+}
+
 describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level A (${TRACER})`, () => {
   it("app MR route against the standard method", async () => {
     const template = tpl(`MNI152NLin2009cAsym_res-0${RES}_T1w.nii.gz`);
@@ -157,8 +166,10 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
             // native[-lin|-nogate|-refgate|-dil<n>|-ero<n>|-s<fwhm>]: interpolation, tissue cut, PET smoothing.
             const sm = /-s(\d+(?:\.\d+)?)$/.exec(m), dil = /-dil(\d+)$/.exec(m), ero = /-ero(\d+)$/.exec(m);
             const src = sm ? new Volume3D(gaussianSmooth(petV, Number(sm[1])), petV.nz, petV.ny, petV.nx, petV.voxelSpacingMm, petV.geometry) : petV;
-            const means = nativeRoiMeans(src, out.petToSubject, out.normalization, rois, seg!.tissue, {
-              interpolation: m === "native-lin" ? "linear" : "bspline",
+            // "-t1": measure on the T1's own voxel grid (as SPM does) instead of the conformed 1 mm grid.
+            const tissue = m.includes("-t1") ? tissueOnGrid(seg!.tissue, t1V) : seg!.tissue;
+            const means = nativeRoiMeans(src, out.petToSubject, out.normalization, rois, tissue, {
+              interpolation: m.includes("-lin") ? "linear" : "bspline",
               gate: m !== "native-nogate",
               refGate: m === "native-refgate",
               gateDilate: dil ? Number(dil[1]) : ero ? -Number(ero[1]) : 0,
