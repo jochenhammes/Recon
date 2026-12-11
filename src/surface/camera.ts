@@ -36,9 +36,9 @@ export const PRESET_LABELS: Record<ViewPreset, string> = {
 
 /** Direction from the object to the viewer and the screen-up direction of each preset. */
 const PRESET: Record<ViewPreset, { dir: Vec3; up: Vec3; hemis: ("left" | "right")[] }> = {
-  "lateral-left": { dir: [1, 0, 0], up: [0, 0, 1], hemis: ["left"] },
+  "lateral-left": { dir: [1, 0, 0], up: [0, 0, 1], hemis: ["left", "right"] },
   "medial-left": { dir: [-1, 0, 0], up: [0, 0, 1], hemis: ["left"] },
-  "lateral-right": { dir: [-1, 0, 0], up: [0, 0, 1], hemis: ["right"] },
+  "lateral-right": { dir: [-1, 0, 0], up: [0, 0, 1], hemis: ["left", "right"] },
   "medial-right": { dir: [1, 0, 0], up: [0, 0, 1], hemis: ["right"] },
   dorsal: { dir: [0, 0, 1], up: [0, -1, 0], hemis: ["left", "right"] },
   ventral: { dir: [0, 0, -1], up: [0, -1, 0], hemis: ["left", "right"] },
@@ -46,7 +46,10 @@ const PRESET: Record<ViewPreset, { dir: Vec3; up: Vec3; hemis: ("left" | "right"
   posterior: { dir: [0, 1, 0], up: [0, 0, 1], hemis: ["left", "right"] },
 };
 
-/** Hemispheres shown by a preset (medial views need the other hemisphere hidden). */
+/**
+ * Hemispheres a preset allows (intersected with the selected ones): medial views hide the other hemisphere, which
+ * would cover the medial wall; lateral views keep both (the far one is hidden by depth, and seen when rotating).
+ */
 export const presetHemispheres = (p: ViewPreset) => PRESET[p].hemis;
 
 export function rotationFromDirUp(dir: Vec3, up: Vec3): Rot3 {

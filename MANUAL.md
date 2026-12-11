@@ -215,7 +215,8 @@ Dickenkarte selbst oder ein Atlas.
    der MIP. Gewählt wird er in der Ebenen-Liste unter **Oberfläche** (dort stehen dann auch Atlanten). Farbtabelle und
    Fenster kommen vom Datensatz bzw. von *LUT* und *Min*/*Max* dieses Abschnitts.
 3. **Ansicht** im Auswahlfeld der Kachel: lateral und medial je links/rechts, dorsal, ventral, frontal, okzipital
-   (mediale Ansichten blenden die andere Hemisphäre aus). Ziehen dreht frei, das Mausrad zoomt, Doppelklick maximiert.
+   (laterale Ansichten zeigen alle gewählten Hemisphären, mediale blenden die andere aus, weil sie die Innenfläche
+   verdecken würde). Ziehen dreht frei, das Mausrad zoomt, Doppelklick maximiert.
    Der **Drehen**-Knopf (Pfeil-Symbol) dreht die Oberfläche fortlaufend um die Hochachse (36°/s, ein Umlauf in 10 s);
    noch einmal klicken (Pause-Symbol) hält sie an. Ziehen und Klicken funktionieren auch während der Drehung.
 4. **Einstellungen** (Schieberegler-Symbol):

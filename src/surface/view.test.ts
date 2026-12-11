@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipMatrix, fitCamera, presetRotation, type Rot3, spin, spinRadius, type SurfaceCamera, toScreen, trackball, VIEW_PRESETS } from "./camera";
+import { clipMatrix, fitCamera, presetHemispheres, presetRotation, type Rot3, spin, spinRadius, type SurfaceCamera, toScreen, trackball, VIEW_PRESETS } from "./camera";
 import { curvatureGrey, displayOffsets, surfaceColors } from "./display";
 import { surfaceNets } from "./isosurface";
 import type { CortexSurfaceAsset, Hemisphere, Mesh } from "./mesh";
@@ -95,6 +95,13 @@ describe("surface colours", () => {
     const [dl, dr] = displayOffsets(asset, "inflated");
     expect(-10 + dl).toBe(3); // left hemisphere starts 3 mm left of the midline
     expect(10 + dr).toBe(-3); // right one ends 3 mm right of it
+  });
+
+  it("lateral views keep both hemispheres, medial views only their own", () => {
+    expect(presetHemispheres("lateral-left")).toEqual(["left", "right"]);
+    expect(presetHemispheres("lateral-right")).toEqual(["left", "right"]);
+    expect(presetHemispheres("medial-left")).toEqual(["left"]);
+    expect(presetHemispheres("medial-right")).toEqual(["right"]);
   });
 
   it("the turntable keeps superior up, turns about +z and fits every angle", () => {
