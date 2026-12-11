@@ -1,6 +1,6 @@
 /**
- * Loading the cortex surface asset (public/surfaces/mni152-2009c/): metadata, gzip-compressed RCSF file with SHA-256
- * check, decoded once per session.
+ * Loading the cortex surface asset (public/surfaces/mni152-2009c/): metadata and the gzip-compressed RCSF file,
+ * SHA-256 checked on the uncompressed data, decoded once per session.
  */
 import { decompressGzip } from "../viewer/volumeLoader";
 import { tr } from "../i18n";
@@ -33,9 +33,12 @@ export function loadCortexSurface(): Promise<{ meta: SurfaceMeta; asset: CortexS
     const meta = (await r.json()) as SurfaceMeta;
     const f = await fetch(`${SURFACE_BASE}${meta.file}`);
     if (!f.ok) throw new Error(tr("Kortexoberfläche nicht ladbar ({status}).", { status: f.status }));
-    const gz = await f.arrayBuffer();
-    if ((await sha256Hex(gz)) !== meta.sha256) throw new Error(tr("Kortexoberfläche beschädigt (Prüfsumme)."));
-    return { meta, asset: decodeSurfaceAsset(await decompressGzip(gz)) };
+    let raw = await f.arrayBuffer();
+    // servers may already have decoded the gzip file (Content-Encoding: gzip): check the magic bytes
+    const head = new Uint8Array(raw, 0, 2);
+    if (head[0] === 0x1f && head[1] === 0x8b) raw = await decompressGzip(raw);
+    if ((await sha256Hex(raw)) !== meta.sha256) throw new Error(tr("Kortexoberfläche beschädigt (Prüfsumme)."));
+    return { meta, asset: decodeSurfaceAsset(raw) };
   })();
   cached.catch(() => (cached = null));
   return cached;

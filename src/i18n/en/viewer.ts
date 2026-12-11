@@ -62,4 +62,11 @@ export const viewer: Record<string, string> = {
   "{name}: Float-PixelData wird nicht unterstützt.": "{name}: float pixel data is not supported.",
   "{name}: Nur Graustufenbilder (SamplesPerPixel = 1) werden unterstützt.": "{name}: only greyscale images (SamplesPerPixel = 1) are supported.",
   "{name}: Transfer Syntax {transferSyntax} (Big Endian/Deflate) wird nicht unterstützt.": "{name}: transfer syntax {transferSyntax} (big endian/deflate) is not supported.",
+  "Lateral links": "Lateral left",
+  "Medial links": "Medial left",
+  "Lateral rechts": "Lateral right",
+  "Medial rechts": "Medial right",
+  "Dorsal": "Dorsal",
+  "Ventral": "Ventral",
+  "Okzipital": "Occipital",
 };

@@ -3085,3 +3085,11 @@ select.dos-unit {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+
+.surface-canvas {
+  cursor: grab;
+}
+
+.surface-canvas:active {
+  cursor: grabbing;
+}

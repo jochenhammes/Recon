@@ -46,7 +46,8 @@ it("build cortex surfaces", () => {
     );
   }
   console.log(report.join("\n"));
-  const bytes = gzipSync(encodeSurfaceAsset({ space: "MNI152NLin2009cAsym", source: "MNI152NLin2009cAsym_res-01_T1w, FastSurferVINN + Laplace (Recon Studio)", hemispheres }), { level: 9 });
+  const rcsf = encodeSurfaceAsset({ space: "MNI152NLin2009cAsym", source: "MNI152NLin2009cAsym_res-01_T1w, FastSurferVINN + Laplace (Recon Studio)", hemispheres });
+  const bytes = gzipSync(rcsf, { level: 9 });
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "cortex.rcsf.gz"), bytes);
   writeFileSync(
@@ -57,7 +58,8 @@ it("build cortex surfaces", () => {
         space: "MNI152NLin2009cAsym",
         file: "cortex.rcsf.gz",
         bytes: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        // checksum of the uncompressed RCSF data (servers may decode the gzip file in transit)
+        sha256: createHash("sha256").update(rcsf).digest("hex"),
         vertices: hemispheres.map((h) => h.labels.length),
         method:
           "FastSurferVINN segmentation of the MNI152 2009c T1 (1 mm), white surface = isosurface of white matter + enclosed structures per hemisphere (surface nets, Taubin smoothing, quadric decimation), mid/pial = white vertices moved along the gradient of the cortical Laplace potential to 0.5 / 0.95, inflated = Laplacian smoothing rescaled to the mid-surface area.",
