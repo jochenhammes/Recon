@@ -4,7 +4,7 @@
  * depth (as FreeSurfer's inflated surface and ?h.sulc, simplified: iterative Laplacian smoothing, rescaled to the
  * original area, depth = displacement along the inflated normal).
  */
-import { type Mesh, surfaceArea, vertexCount, vertexNeighbours, vertexNormals } from "./mesh";
+import { enclosedVolume, type Mesh, surfaceArea, vertexCount, vertexNeighbours, vertexNormals } from "./mesh";
 
 /** Taubin λ|μ smoothing (Taubin 1995): alternating shrink/inflate Laplacian steps that keep the volume. */
 export function taubinSmooth(m: Mesh, iterations: number, lambda = 0.5, mu = -0.53): Float32Array {
@@ -290,10 +290,32 @@ export function decimate(m: Mesh, targetVertices: number): Mesh {
 
 /**
  * Inflated surface (same topology): `iterations` Laplacian steps (factor 0.5), rescaled about the centroid to the
- * original area. Sulcal depth per vertex: displacement original → inflated along the inflated normal, positive in
- * sulci (FreeSurfer convention for ?h.sulc), mean-centred.
+ * original area. Sulcal depth per vertex: distance from the original to a smoothed surface (60 Laplacian steps,
+ * rescaled to the original volume) along its normal, positive in sulci (FreeSurfer convention for ?h.sulc), mean-centred.
  */
 export function inflate(m: Mesh, iterations = 200): { inflated: Float32Array; depth: Float32Array } {
+  const nv = vertexCount(m);
+  const p = laplacian(m, iterations);
+  scaleAbout(p, Math.sqrt(surfaceArea(m) / surfaceArea({ positions: p, triangles: m.triangles })));
+  // depth against a smooth version of the surface with the original volume (lies between gyral crowns and fundi)
+  const smooth = laplacian(m, 60);
+  const scaleV = Math.cbrt(enclosedVolume(m) / enclosedVolume({ positions: smooth, triangles: m.triangles }));
+  scaleAbout(smooth, scaleV);
+  const n = vertexNormals({ positions: smooth, triangles: m.triangles });
+  const depth = new Float32Array(nv);
+  let mean = 0;
+  for (let v = 0; v < nv; v++) {
+    let d = 0;
+    for (let k = 0; k < 3; k++) d += (smooth[3 * v + k] - m.positions[3 * v + k]) * n[3 * v + k];
+    depth[v] = d;
+    mean += d / nv;
+  }
+  for (let v = 0; v < nv; v++) depth[v] -= mean;
+  return { inflated: p, depth };
+}
+
+/** Plain Laplacian smoothing (factor 0.5 per iteration; shrinks). */
+export function laplacian(m: Mesh, iterations: number): Float32Array {
   const { offsets, list } = vertexNeighbours(m);
   const nv = vertexCount(m);
   let p = Float32Array.from(m.positions);
@@ -315,19 +337,13 @@ export function inflate(m: Mesh, iterations = 200): { inflated: Float32Array; de
     }
     [p, q] = [q, p];
   }
+  return p;
+}
+
+/** Scales positions about their centroid. */
+function scaleAbout(p: Float32Array, s: number) {
+  const nv = p.length / 3;
   const c = [0, 0, 0];
   for (let v = 0; v < nv; v++) for (let k = 0; k < 3; k++) c[k] += p[3 * v + k] / nv;
-  const s = Math.sqrt(surfaceArea(m) / surfaceArea({ positions: p, triangles: m.triangles }));
   for (let v = 0; v < nv; v++) for (let k = 0; k < 3; k++) p[3 * v + k] = c[k] + s * (p[3 * v + k] - c[k]);
-  const n = vertexNormals({ positions: p, triangles: m.triangles });
-  const depth = new Float32Array(nv);
-  let mean = 0;
-  for (let v = 0; v < nv; v++) {
-    let d = 0;
-    for (let k = 0; k < 3; k++) d += (p[3 * v + k] - m.positions[3 * v + k]) * n[3 * v + k];
-    depth[v] = d;
-    mean += d / nv;
-  }
-  for (let v = 0; v < nv; v++) depth[v] -= mean;
-  return { inflated: p, depth };
 }

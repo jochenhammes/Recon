@@ -211,7 +211,9 @@ export function decodeSurfaceAsset(buf: ArrayBuffer | Uint8Array): CortexSurface
   let o = 12 + hl;
   // copy each block (the source may not be 4-byte aligned in memory)
   const take = (n: number) => {
-    const b = bytes.slice(o, o + n);
+    // a copy (Node's Buffer.slice would return a view into a shared pool)
+    const b = new Uint8Array(n);
+    b.set(bytes.subarray(o, o + n));
     o += (n + 3) & ~3;
     return b.buffer;
   };
