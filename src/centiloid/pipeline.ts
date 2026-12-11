@@ -28,6 +28,8 @@ export interface PipelineInput {
    * `template` on the template grid, `subject` in the subject's world). The affine step still uses the T1.
    */
   warpImages?: { template: Volume3D; subject: Volume3D };
+  /** PET image the PET → T1 registration is estimated on instead of `pet` (same frame, e.g. smoothed). */
+  coregPet?: Volume3D;
   onStage?: (stage: string) => void;
 }
 
@@ -77,7 +79,7 @@ export function normalizePet(input: NormalizeInput): NormalizeOutput {
   let petToSubject: Mat4 = IDENTITY_MAT4;
   if (t1) {
     input.onStage?.("PET → T1");
-    petToSubject = coregister(img(t1), img(pet), { dof: 6, cost: "nmi", levels: [8, 4, 2], coarseSearch: true, initial: IDENTITY_MAT4 }).matrix;
+    petToSubject = coregister(img(t1), img(input.coregPet ?? pet), { dof: 6, cost: "nmi", levels: [8, 4, 2], coarseSearch: true, initial: IDENTITY_MAT4 }).matrix;
   }
   input.onStage?.("affin");
   const aff = affineToTemplate(img(template), img(subject), input.templateMask, "ncc");

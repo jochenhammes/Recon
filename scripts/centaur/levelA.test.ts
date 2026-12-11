@@ -18,6 +18,7 @@
  *   "native-lin" linear PET; "native-nogate" without tissue cut; "native-refgate" reference cut too; "native-dil<n>" /
  *   "native-ero<n>" tissue mask dilated/eroded by n voxels; "native-s<fwhm>" PET smoothed (Gaussian, mm) first;
  *   "native-t1" on the T1's own voxel grid instead of the conformed 1 mm grid. Rows other than grid are named <variant>:<measure>.
+ * - COREG_FWHM: PET → T1 estimated on the PET smoothed with this FWHM in mm (default 0 = unsmoothed);
  * - CENTAUR_RES: template grid in mm, 2 (default) or 1 (registration still on 2 mm, PET resampled and measured on 1 mm);
  * - CENTAUR_FRESH=1: start over instead of resuming an existing per-subject file.
  * Writes per-subject rows and the summary to $CENTAUR_DATA/results/ (licensed derivative: stays local).
@@ -54,7 +55,9 @@ const MEASURES = (process.env.CENTAUR_MEASURES ?? "grid").split(",");
 const rowName = (variant: string, m: string) => (m === "grid" ? variant : `${variant}:${m}`);
 const OUT = `${DATA}/results`;
 const RES = process.env.CENTAUR_RES ?? "2";
-const TAG = `${VARIANTS.join("+")}${MEASURES.length > 1 || MEASURES[0] !== "grid" ? `@${MEASURES.join("+")}` : ""}${RES === "1" ? "_1mm" : ""}${process.env.CENTAUR_TAG ? `_${process.env.CENTAUR_TAG}` : ""}`;
+// COREG_FWHM: estimate PET → T1 on the PET smoothed with this FWHM (mm); measurements stay on the unsmoothed PET.
+const COREG_FWHM = Number(process.env.COREG_FWHM ?? "0");
+const TAG = `${COREG_FWHM ? `coreg${COREG_FWHM}_` : ""}${VARIANTS.join("+")}${MEASURES.length > 1 || MEASURES[0] !== "grid" ? `@${MEASURES.join("+")}` : ""}${RES === "1" ? "_1mm" : ""}${process.env.CENTAUR_TAG ? `_${process.env.CENTAUR_TAG}` : ""}`;
 // CSV column names of the standard method (SPM12_Centaur.m spells TemporoParietal with capital P).
 const CSV_ROI: Record<RoiName, string> = { Universal: "Universal", MesialTemporal: "MesialTemporal", MetaTemporal: "MetaTemporal", Temporoparietal: "TemporoParietal", Frontal: "Frontal" };
 
@@ -143,6 +146,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
         const t0 = performance.now();
         const out = runCentaurPipeline({
           pet: petV,
+          coregPet: COREG_FWHM ? new Volume3D(gaussianSmooth(petV, COREG_FWHM), petV.nz, petV.ny, petV.nx, petV.voxelSpacingMm, petV.geometry) : undefined,
           t1: t1V,
           template,
           templateMask: brain,
