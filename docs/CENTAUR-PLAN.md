@@ -74,6 +74,27 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
     alle 5 ROIs bei beiden Tracern; Frontal und (MK-6240) Mesial Temporal sind die Schwachstellen.
   - Nächste Schritte: Frontal (dünnes dorsales Band) und Mesial Temporal (Plexus choroideus, Hippocampus-Rand)
     gezielt untersuchen; Maskenschnitt gegen SPM c1 + c2 vergleichen.
+- 11.12.2026: Messung im nativen Probandenraum (`src/centaur/native.ts`, wie SPM12_Centaur.m: ROIs per Umkehrung
+  des Felds in den 1-mm-Raum der FastSurfer-Segmentierung, PET B-Spline, Ziel-ROIs ∩ Gewebe des Probanden, Referenz
+  ungeschnitten). Gleiche Normalisierung (segwarp, eigene Gewebemaske), verschiedene Messarten:
+
+  | Tracer, Messung | Universal | Meta Temporal | Mesial Temporal | Temporoparietal | Frontal |
+  |---|---|---|---|---|---|
+  | MK-6240, Vorlagenraster linear | 1,006 / +0,5 / 0,998 ✔ | 0,983 / +1,2 / 0,997 ✔ | 0,959 / +1,4 / 0,995 | 1,004 / +0,7 / 0,997 ✔ | 0,950 / +0,5 / 0,995 |
+  | MK-6240, Vorlagenraster B-Spline | 1,013 / +0,5 / 0,998 ✔ | 0,994 / +1,1 / 0,997 ✔ | 0,972 / +1,3 / 0,995 | 1,011 / +0,7 / 0,997 ✔ | 0,953 / +0,5 / 0,995 |
+  | **MK-6240, nativ B-Spline** | 1,005 / +0,7 / 0,998 ✔ | 0,989 / +1,0 / 0,997 ✔ | 0,983 / +0,9 / 0,996 ✔ | 0,999 / +0,9 / 0,997 ✔ | 0,988 / +0,7 / 0,995 ✔ |
+  | MK-6240, nativ linear | 0,997 / +0,7 / 0,998 ✔ | 0,978 / +1,0 / 0,997 | 0,969 / +0,9 / 0,996 | 0,991 / +0,9 / 0,997 ✔ | 0,984 / +0,7 / 0,995 ✔ |
+  | MK-6240, nativ ohne Gewebeschnitt | 1,001 / +1,0 / 0,996 ✔ | 0,947 / +1,8 / 0,992 | 0,978 / +1,0 / 0,995 | 0,981 / +1,4 / 0,995 ✔ | 1,020 / +0,4 / 0,993 ✔ |
+  | FTP, Vorlagenraster linear | 1,031 / −0,4 / 0,994 | 1,009 / −1,7 / 0,994 ✔ | 1,014 / −1,1 / 0,981 ✔ | 1,024 / −0,5 / 0,995 | 1,006 / +2,5 / 0,994 |
+  | FTP, Vorlagenraster B-Spline | 1,037 / −0,3 / 0,994 | 1,020 / −1,4 / 0,994 | 1,028 / −0,8 / 0,981 | 1,030 / −0,4 / 0,995 | 1,012 / +2,5 / 0,994 |
+  | **FTP, nativ B-Spline** | 1,021 / −0,9 / 0,996 | 1,010 / −1,9 / 0,995 ✔ | 1,030 / −1,3 / 0,985 | 1,013 / −1,0 / 0,996 ✔ | 1,015 / +0,6 / 0,995 ✔ |
+  | FTP, nativ linear | 1,015 / −1,0 / 0,996 ✔ | 0,999 / −2,1 / 0,995 | 1,015 / −1,6 / 0,985 ✔ | 1,007 / −1,2 / 0,996 ✔ | 1,009 / +0,6 / 0,995 ✔ |
+  | FTP, nativ ohne Gewebeschnitt | 0,972 / −3,7 / 0,994 | 0,916 / −5,5 / 0,990 | 0,999 / −2,3 / 0,985 | 0,947 / −4,2 / 0,993 | 1,010 / −2,5 / 0,994 |
+
+  - Die Messung im nativen Raum löst Frontal und Mesial Temporal: **MK-6240 besteht Level A in allen 5 ROIs.**
+  - FTP liegt knapp daneben: Steigungen 1,01–1,03, d. h. die App misst bei hohen Werten 1–3 % mehr. Mit linearer
+    Interpolation 4 von 5 (Meta Temporal: Achsenabschnitt −2,08). Nächste Schritte: Referenzregion und PET → T1 bei FTP
+    prüfen (FTP-Bilder haben andere Auflösung/Glättung), B-Spline-Ordnung (SPM: 4. Grad, wir: 3.).
 - Offen für Phase 0/1: Supplement (Tabelle S1).
 
 ## Hintergrund
