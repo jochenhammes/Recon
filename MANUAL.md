@@ -8,6 +8,7 @@ Beispieldaten; die Abbildung in Kapitel 10 stammt aus einer realen xSPECT/CT-Dos
 2. [Daten laden](#2-daten-laden)
 3. [SPECT-Rohdaten rekonstruieren](#3-spect-rohdaten-rekonstruieren)
 4. [Ansicht, Ebenen und Fusion](#4-ansicht-ebenen-und-fusion)
+    – [3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)
 5. [Koregistrierung (Patientenraum)](#5-koregistrierung-patientenraum)
 6. [Standardraum (MNI), Atlas und SUVR](#6-standardraum-mni-atlas-und-suvr)
 7. [Centiloid](#7-centiloid)
@@ -79,6 +80,7 @@ Beispieldaten; die Abbildung in Kapitel 10 stammt aus einer realen xSPECT/CT-Dos
 | Shift oder mittlere Taste ziehen | Bild verschieben |
 | Doppelklick | Ansicht maximieren / zurück |
 | MIP: Regler oder *Rotieren* | Projektionswinkel |
+| Oberfläche: ziehen / Mausrad / Klick | drehen / Zoom / Fadenkreuz auf den Kortexpunkt |
 
 Alles wird lokal im Browser berechnet; Daten werden nirgendwohin hochgeladen.
 
@@ -201,6 +203,48 @@ springen auf diese axiale Schicht und Position (z. B. direkt in eine Läsion). O
 die axiale Schicht des Klicks, in der Mitte des Strahls. Die Rotation stoppt dabei.
 
 ![Ebenen-Schnellwahl im Viewer](docs/images/11b-ebenen-overlay.jpg)
+
+### 3D-Kortexoberfläche statt MIP
+
+Die vierte Kachel zeigt statt der MIP auf Wunsch eine **3D-Kortexoberfläche**, auf die ein Datensatz im Standardraum
+projiziert wird – z. B. SUVR, parametrische Karten der Kinetik, z-Karten aus IMCALC oder der Kortexdicke, die
+Dickenkarte selbst oder ein Atlas.
+
+1. In der Titelleiste der vierten Kachel von **MIP** auf **Oberfläche** umschalten.
+2. **Datensatz:** automatisch der oberste eingeblendete Datensatz im Standardraum (Vorlagen ausgenommen), sonst der
+   der MIP. Gewählt wird er in der Ebenen-Liste unter **Oberfläche** (dort stehen dann auch Atlanten). Farbtabelle und
+   Fenster kommen vom Datensatz bzw. von *LUT* und *Min*/*Max* dieses Abschnitts.
+3. **Ansicht** im Auswahlfeld der Kachel: lateral und medial je links/rechts, dorsal, ventral, frontal, okzipital
+   (mediale Ansichten blenden die andere Hemisphäre aus). Ziehen dreht frei, das Mausrad zoomt, Doppelklick maximiert.
+4. **Einstellungen** (Schieberegler-Symbol):
+   - **Fläche:** *White* (Mark/Rinde-Grenze), *Mitte der Rinde*, *Pial* (Außenfläche) oder *Aufgebläht* (alle Furchen
+     sichtbar; dunkelgrau = Sulcus, hellgrau = Gyrus). Die Werte sind auf allen vier Flächen dieselben, nur die Form
+     ändert sich.
+   - **Hemisphären** links/rechts.
+   - **Projektion:** *Mittelwert über die Rinde* (Standard; 7 Punkte zwischen White- und Pial-Fläche), *Maximum*,
+     *Minimum*, *Betragsmaximum* (z-Karten: der Punkt mit dem größten |z|), *Wert an der Mittelfläche*. Labelbilder
+     (Atlanten) erhalten immer das häufigste Label.
+   - **Schwelle:** Werte darunter bleiben grau; bei der Farbtabelle Blau–Weiß–Rot gilt sie für den Betrag
+     (z. B. 2 → nur |z| ≥ 2). Wie in den Schnittbildern bleiben außerdem Werte am oder unter dem Fenster-Minimum grau
+     (außer bei Blau–Weiß–Rot) sowie Punkte ohne Wert (NaN, z. B. außerhalb der Maske einer z-Karte).
+   - **Pfad verlängern (mm):** tastet zusätzlich unter der White- und über der Pial-Fläche ab – sinnvoll bei PET mit
+     Teilvolumeneffekt, ähnlich 3D-SSP.
+5. **Klick auf die Oberfläche** setzt das Fadenkreuz auf diesen Kortexpunkt (MNI-Koordinate der Mittelfläche); die
+   Schnittbilder folgen. Umgekehrt markiert ein Kreuz die Fadenkreuzposition auf der Oberfläche, wenn sie höchstens 4 mm
+   von der Rinde entfernt liegt. Unten in der Kachel stehen die Region (DKT-Atlas der Vorlage) und der projizierte Wert.
+6. **Mehrfachansicht** (Bilder-Symbol): alle acht Ansichten mit Datensatzname, Einstellungen und Farbskala als PNG,
+   z. B. für Befunde. Der *Screenshot* des Viewers enthält die Kachel ebenfalls.
+
+Alle Einstellungen werden in der Projektdatei gespeichert.
+
+- **Raum:** Die Oberfläche gehört zur Vorlage **MNI152 2009c**; Datensätze, die in diese Vorlage übertragen wurden,
+  passen exakt. Bei anderen MNI-Varianten (z. B. SPM-Vorlage, importierte `y_*.nii`) steht ein **≈** im Titel: die Lage
+  stimmt nur ungefähr. Datensätze im Patientenraum werden nicht projiziert (Hinweis in der Kachel) – erst in den
+  Standardraum übertragen ([Kapitel 6](#6-standardraum-mni-atlas-und-suvr)).
+- **Darstellung, keine Messung:** Es ist eine mittlere Vorlagenoberfläche, nicht die Anatomie des Patienten.
+  Teilvolumen (2-mm-PET) und Glättung verschmieren die Werte über die Rinde; für Zahlen die Regionstabellen verwenden.
+- **Darstellung:** WebGL2 mit Grafikkarte; ohne (oder mit reinem Software-WebGL) zeichnet die CPU, etwas langsamer.
+  Die Oberfläche (2 × 40 000 Knoten, ≈ 2,6 MB) wird beim ersten Umschalten geladen und auf ihre Prüfsumme geprüft.
 
 ---
 
@@ -358,6 +402,8 @@ atlasbasiert auswerten oder im Standardraum speichern.
 5. **Regionen auswerten** – Tabelle mit Volumen, Mittelwert und SUVR; sortierbar nach Name, Index oder SUVR.
 6. *Tabelle als CSV* exportieren oder *SUVR-Bild anlegen* (neuer Datensatz = Bild / Referenzmittel).
    Mit **⤢** über der Tabelle öffnet sie sich groß über dem Viewer.
+7. Das SUVR-Bild (wie jeder Datensatz im Standardraum) lässt sich in der vierten Kachel auf die 3D-Kortexoberfläche
+   projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)).
 
 ### 6.4 Vorlagen und Atlanten (Katalog)
 
@@ -477,6 +523,9 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
   - *Kortexdicke z*: (Patient − Mittelwert) / SD je Voxel.
   - Die z-Karte ist nur dort definiert, wo mindestens 80 % der Kontrollen Kortex hatten.
   - Mittelwert und SD tragen „Mittelwert“ und „SD“ im Namen. **IMCALC** erkennt sie deshalb für eigene z-Rechnungen automatisch.
+- **3D-Darstellung:** Dickenkarte (MNI) und z-Karte lassen sich in der vierten Kachel auf die Kortexoberfläche
+  projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)); für die z-Karte bietet sich
+  *Betragsmaximum* oder *Mittelwert* mit Schwelle 2 an.
 - **Tabelle:**
   - global, je Hemisphäre und je DKT-Region: Dicke, mit Normdaten auch Erwartung und z (z ≤ −2 ist hervorgehoben), Volumen der Region;
   - groß anzeigbar und als CSV exportierbar.

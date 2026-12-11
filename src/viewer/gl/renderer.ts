@@ -154,7 +154,7 @@ export function rendererName(gl: WebGL2RenderingContext): string {
   return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
 }
 
-function isSoftwareRenderer(gl: WebGL2RenderingContext): boolean {
+export function isSoftwareRenderer(gl: WebGL2RenderingContext): boolean {
   return /swiftshader|llvmpipe|softpipe|software|basic render driver|microsoft basic/i.test(rendererName(gl));
 }
 

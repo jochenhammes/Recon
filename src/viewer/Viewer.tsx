@@ -8,6 +8,8 @@ import { type GpuDraw, ImageCanvas } from "./ImageCanvas";
 import { GlRenderer } from "./gl/renderer";
 import { mipPick, mipSource, orientedMip } from "./mip";
 import { type ColorLut, LUT_CHOICES, Volume3D, lutGradient, lutTable } from "./volume";
+import { SurfaceTile } from "./SurfaceTile";
+import type { SurfaceSettings } from "../surface/settings";
 import {
   type DisplayGrid,
   type PlaneKind,
@@ -51,6 +53,8 @@ export interface ViewerProps {
   onLutChange?: (layerId: string, lut: ColorLut) => void;
   /** Layer list shown as a floating panel (top right) when the "Ebenen" button is on. */
   layerPanel?: ReactNode;
+  /** Surface projection in the fourth tile (instead of the MIP); space = standard space of the MIP dataset. */
+  surface?: { settings: SurfaceSettings; onChange: (s: SurfaceSettings) => void; space?: string };
   /** Optional per-view overlay (e.g. VOI outlines), drawn in plane pixel coordinates. */
   planeOverlay?: (kind: PlaneKind, ctx: CanvasRenderingContext2D, toScreen: (u: number, v: number) => [number, number], basis: ReturnType<typeof planeBasis>, scale: number) => void;
 }
@@ -187,7 +191,7 @@ function drawLegend(ctx: CanvasRenderingContext2D, items: LegendItem[], height: 
   ctx.restore();
 }
 
-const VIEW_TITLES: Record<ViewKind, string> = { axial: "Axial", coronal: "Koronar", sagittal: "Sagittal", mip: "MIP" };
+const VIEW_TITLES: Record<ViewKind, string> = { axial: "Axial", coronal: "Koronar", sagittal: "Sagittal", mip: "MIP / Oberfläche" };
 const GRID_ORDER: ViewKind[] = ["axial", "sagittal", "coronal", "mip"];
 
 export function Viewer(props: ViewerProps) {
@@ -268,10 +272,35 @@ export function Viewer(props: ViewerProps) {
     else onLayoutChange("single", kind);
   }
 
+  const surface = props.surface;
+  const mipToggle = surface && (
+    <span className="mini-seg" role="group" aria-label={tr("MIP oder Oberfläche")}>
+      <button className={surface.settings.on ? "" : "active"} aria-pressed={!surface.settings.on} onClick={() => surface.onChange({ ...surface.settings, on: false })}>
+        MIP
+      </button>
+      <button className={surface.settings.on ? "active" : ""} aria-pressed={surface.settings.on} title={tr("Datensatz im Standardraum auf die 3D-Kortexoberfläche projizieren")} onClick={() => surface.onChange({ ...surface.settings, on: true })}>
+        {tr("Oberfläche")}
+      </button>
+    </span>
+  );
+
   const renderView = (kind: ViewKind) =>
-    kind === "mip" ? (
+    kind === "mip" && surface?.settings.on ? (
+      <SurfaceTile
+        key="mip"
+        layer={mipLayer}
+        space={surface.space}
+        settings={surface.settings}
+        onSettingsChange={surface.onChange}
+        cursor={cursor}
+        onCursorChange={props.onCursorChange}
+        onDoubleClick={() => toggleMaximize("mip")}
+        toggle={mipToggle}
+      />
+    ) : kind === "mip" ? (
       <MipView
         key="mip"
+        extraActions={mipToggle}
         layer={mipLayer}
         transform={transforms.mip}
         onTransformChange={(t) => setTransform("mip", t)}
@@ -396,6 +425,12 @@ export function Viewer(props: ViewerProps) {
                 <dd>{tr("Bild verschieben")}</dd>
                 <dt>{tr("Doppelklick")}</dt>
                 <dd>{tr("Ansicht maximieren")}</dd>
+                {surface?.settings.on && (
+                  <>
+                    <dt>{tr("Oberfläche: ziehen")}</dt>
+                    <dd>{tr("Drehen (Mausrad: Zoom, Klick: Fadenkreuz)")}</dd>
+                  </>
+                )}
               </dl>
             </div>
           )}
@@ -585,9 +620,11 @@ interface MipViewProps {
   onTransformChange: (t: ViewTransform) => void;
   onWindowDrag: (dx: number, dy: number) => void;
   onDoubleClick: () => void;
+  /** Extra title-bar controls (MIP | surface switch). */
+  extraActions?: ReactNode;
 }
 
-function MipView({ layer, transform, onTransformChange, onWindowDrag, onDoubleClick, onCursorChange }: MipViewProps) {
+function MipView({ layer, transform, onTransformChange, onWindowDrag, onDoubleClick, onCursorChange, extraActions }: MipViewProps) {
   const [azimuth, setAzimuth] = useState(0);
   const [rotating, setRotating] = useState(false);
 
@@ -670,6 +707,7 @@ function MipView({ layer, transform, onTransformChange, onWindowDrag, onDoubleCl
           <button className="mini-btn" onClick={() => setRotating((r) => !r)}>
             {rotating ? "Stop" : tr("Rotieren")}
           </button>
+          {extraActions}
         </>
       }
       labels={Math.round(deg) === 0 ? ["H", "F", "R", "L"] : undefined}

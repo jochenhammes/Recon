@@ -1,0 +1,17 @@
+{
+ "name": "MNI152 2009c cortex (white, mid, pial, inflated)",
+ "space": "MNI152NLin2009cAsym",
+ "file": "cortex.rcsf.gz",
+ "bytes": 2582744,
+ "sha256": "8c4a47e6f07338db3fbc62602d281b5d206e2a3b9ec4876a1018165f999c77d9",
+ "vertices": [
+  40000,
+  40000
+ ],
+ "method": "FastSurferVINN segmentation of the MNI152 2009c T1 (1 mm), white surface = isosurface of white matter + enclosed structures per hemisphere (surface nets, Taubin smoothing, quadric decimation), mid/pial = white vertices moved along the gradient of the cortical Laplace potential to 0.5 / 0.95, inflated = Laplacian smoothing rescaled to the mid-surface area.",
+ "license": "Derived from the MNI ICBM 2009c template (see templates/LICENSE-MNI152NLin2009cAsym.txt); segmentation model FastSurferVINN (Apache-2.0).",
+ "report": [
+  "left: 40000 vertices, 80092 triangles, Euler -6 (genus 4), boundary 0, non-manifold 40; area white/mid/pial 976/1008/1307 cm²; mean white→pial 3.19 mm; cortex vertices 97.4 %",
+  "right: 40000 vertices, 80102 triangles, Euler -14 (genus 8), boundary 0, non-manifold 37; area white/mid/pial 986/1019/1330 cm²; mean white→pial 3.19 mm; cortex vertices 97.4 %"
+ ]
+}
