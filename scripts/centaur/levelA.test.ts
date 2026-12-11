@@ -12,6 +12,10 @@
  *   GM/WM against the template's GM/WM probabilities, regularization SEGWARP_REG, default 1);
  *   "-gm": template GM + WM; "-seg": the subject's own FastSurferVINN tissue mask (needs onnxruntime-node, see
  *   scripts/normative/README.md; labels cached in $CENTAUR_DATA/seg/<id>.labels.gz).
+ * - CENTAUR_MEASURES: comma-separated measurements per variant, from one normalization (default grid): "grid" ROI means
+ *   on the template grid, PET linear (rows named <variant>); "grid-bs" the same with B-spline PET; "native" in the
+ *   subject's conformed 1 mm space like the standard method (`nativeRoiMeans`, B-spline PET, needs -seg);
+ *   "native-lin" linear PET; "native-nogate" without tissue cut. Rows other than grid are named <variant>:<measure>.
  * - CENTAUR_RES: template grid in mm, 2 (default) or 1 (registration still on 2 mm, PET resampled and measured on 1 mm);
  * - CENTAUR_FRESH=1: start over instead of resuming an existing per-subject file.
  * Writes per-subject rows and the summary to $CENTAUR_DATA/results/ (licensed derivative: stays local).
@@ -28,7 +32,13 @@ import { resampleInto } from "../../src/resample/resample";
 import { Volume3D } from "../../src/viewer/volume";
 import { parseNifti1 } from "../../src/viewer/volumeLoader";
 import { STANDARD_EQUATIONS, type Tracer, ctrFromSuvr } from "../../src/centaur/centaur";
-import { parenchymaMask, runCentaurPipeline } from "../../src/centaur/pipeline";
+import { parenchymaMask, runCentaurPipeline, tissueOnTemplate } from "../../src/centaur/pipeline";
+import { centaurFromMeans } from "../../src/centaur/centaur";
+import { nativeRoiMeans } from "../../src/centaur/native";
+import { roiMeans } from "../../src/centaur/rois";
+import { IDENTITY_MAT4, transformedWorldToVoxel } from "../../src/core/transform";
+import { pullbackPositions } from "../../src/normalization/model";
+import { resampleAtPoints } from "../../src/resample/resample";
 import { type CentaurRois, ROI_NAMES, type RoiName, loadRois } from "../../src/centaur/rois";
 import { blandAltman, iccAgreement, levelA, linearFit, parseCsv } from "../../src/centaur/validation";
 
@@ -37,9 +47,11 @@ const TRACER = (process.env.CENTAUR_TRACER ?? "MK6240") as Tracer;
 const DIR = `${DATA}/${process.env.CENTAUR_DIR ?? TRACER.toLowerCase()}`;
 const CSV = `${DATA}/CenTauR_results_${TRACER}.csv`;
 const VARIANTS = (process.env.CENTAUR_VARIANTS ?? "affine,affine-gm").split(",");
+const MEASURES = (process.env.CENTAUR_MEASURES ?? "grid").split(",");
+const rowName = (variant: string, m: string) => (m === "grid" ? variant : `${variant}:${m}`);
 const OUT = `${DATA}/results`;
 const RES = process.env.CENTAUR_RES ?? "2";
-const TAG = `${VARIANTS.join("+")}${RES === "1" ? "_1mm" : ""}${process.env.CENTAUR_TAG ? `_${process.env.CENTAUR_TAG}` : ""}`;
+const TAG = `${VARIANTS.join("+")}${MEASURES.length > 1 || MEASURES[0] !== "grid" ? `@${MEASURES.join("+")}` : ""}${RES === "1" ? "_1mm" : ""}${process.env.CENTAUR_TAG ? `_${process.env.CENTAUR_TAG}` : ""}`;
 // CSV column names of the standard method (SPM12_Centaur.m spells TemporoParietal with capital P).
 const CSV_ROI: Record<RoiName, string> = { Universal: "Universal", MesialTemporal: "MesialTemporal", MetaTemporal: "MetaTemporal", Temporoparietal: "TemporoParietal", Frontal: "Frontal" };
 
@@ -101,7 +113,8 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
     const rows: string[] = ["variant,subject,roi,suvr_app,suvr_std,ctr_app,ctr_std,seconds"];
     // Resume: keep finished subjects of an earlier (interrupted) run.
     if (existsSync(outFile) && process.env.CENTAUR_FRESH !== "1") rows.push(...readFileSync(outFile, "utf8").trim().split("\n").slice(1).filter(Boolean));
-    const done = (id: string, v: string) => rows.filter((l) => l.startsWith(`${v},${id},`)).length >= ROI_NAMES.length;
+    const done1 = (id: string, v: string) => rows.filter((l) => l.startsWith(`${v},${id},`)).length >= ROI_NAMES.length;
+    const done = (id: string, v: string) => MEASURES.every((m) => done1(id, rowName(v, m)));
     const eqs = STANDARD_EQUATIONS[TRACER]!;
 
     for (const s of subjects) {
@@ -112,7 +125,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
         continue;
       }
       const petV = nii(pet), t1V = nii(t1);
-      const needSeg = VARIANTS.some((v) => v.endsWith("-seg") || v.startsWith("segwarp"));
+      const needSeg = VARIANTS.some((v) => v.endsWith("-seg") || v.startsWith("segwarp")) || MEASURES.some((m) => m.startsWith("native"));
       const seg = needSeg ? await subjectSeg(s.SubjectID, t1V, VARIANTS.some((v) => v.startsWith("segwarp"))) : undefined;
       for (const variant of VARIANTS) {
         if (done(s.SubjectID, variant)) continue;
@@ -131,12 +144,24 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
           subjectTissue: variant.endsWith("-seg") ? seg!.tissue : undefined,
         });
         const sec = (performance.now() - t0) / 1000;
-        for (const r of out.result.rois) {
-          const suvrStd = Number(s[`${CSV_ROI[r.roi]}_SUVR`]);
-          rows.push([variant, s.SubjectID, r.roi, r.suvr.toFixed(5), suvrStd.toFixed(5), r.ctr.toFixed(3), ctrFromSuvr(suvrStd, eqs[r.roi]).toFixed(3), sec.toFixed(1)].join(","));
+        const gateSeg = variant.endsWith("-seg") ? tissueOnTemplate(seg!.tissue, out.normalization) : variant.endsWith("-gm") ? gate : undefined;
+        for (const m of MEASURES) {
+          let res = out.result;
+          if (m === "grid-bs") {
+            const data = resampleAtPoints(petV, transformedWorldToVoxel(worldToVoxelTransform(petV.geometry), out.petToSubject), pullbackPositions(out.normalization, IDENTITY_MAT4), "bspline");
+            const g = out.normalization.grid;
+            res = centaurFromMeans(roiMeans(new Volume3D(data, g.nz, g.ny, g.nx, [g.geometry.spacing[2], g.geometry.spacing[1], g.geometry.spacing[0]], g.geometry), rois, gateSeg), TRACER, "mr");
+          } else if (m.startsWith("native")) {
+            const means = nativeRoiMeans(petV, out.petToSubject, out.normalization, rois, seg!.tissue, { interpolation: m === "native-lin" ? "linear" : "bspline", gate: m !== "native-nogate" });
+            res = centaurFromMeans(means, TRACER, "mr");
+          }
+          for (const r of res.rois) {
+            const suvrStd = Number(s[`${CSV_ROI[r.roi]}_SUVR`]);
+            rows.push([rowName(variant, m), s.SubjectID, r.roi, r.suvr.toFixed(5), suvrStd.toFixed(5), r.ctr.toFixed(3), ctrFromSuvr(suvrStd, eqs[r.roi]).toFixed(3), sec.toFixed(1)].join(","));
+          }
+          const meta = res.rois.find((r) => r.roi === "MetaTemporal")!;
+          console.log(`${rowName(variant, m)} ${s.SubjectID}: Meta SUVR ${meta.suvr.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
         }
-        const meta = out.result.rois.find((r) => r.roi === "MetaTemporal")!;
-        console.log(`${variant} ${s.SubjectID}: Meta SUVR ${meta.suvr.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
       }
       writeFileSync(outFile, rows.join("\n") + "\n");
     }
@@ -144,7 +169,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
     // Summary per variant and ROI, in CTR (Level A is defined in CenTauR units).
     const parsed = rows.slice(1).map((l) => l.split(","));
     const summary: string[] = ["variant,roi,n,slope,intercept,r2,levelA,bias_ctr,loa_low,loa_high,icc"];
-    for (const variant of VARIANTS)
+    for (const variant of VARIANTS.flatMap((v) => MEASURES.map((m) => rowName(v, m))))
       for (const roi of ROI_NAMES) {
         const sel = parsed.filter((p) => p[0] === variant && p[2] === roi);
         if (sel.length < 3) continue;
