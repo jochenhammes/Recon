@@ -19,16 +19,13 @@ export const TRACER_LABELS: Record<Tracer, string> = {
   GTP1: "[18F]GTP1",
 };
 
-/**
- * Standard scanning window (min p.i.). FTP 80–100 and MK-6240 90–110 are stated in the paper's text (§ 3.2, § 3.2.2);
- * the others are in its Table S1 (supplement, not yet seen) → null until checked.
- */
+/** Standard scanning window (min p.i.), Table S1 of the paper's supplement. */
 export const TRACER_WINDOWS: Record<Tracer, [number, number] | null> = {
   FTP: [80, 100],
   MK6240: [90, 110],
-  PI2620: null,
-  RO948: null,
-  GTP1: null,
+  PI2620: [45, 75],
+  RO948: [70, 90],
+  GTP1: [60, 90],
 };
 
 /**

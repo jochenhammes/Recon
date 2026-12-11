@@ -104,7 +104,9 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
     Paper, Ergebnis ohne Level); RO948 und GTP1 nicht freigegeben.
   - PI-2620 validieren: eigene Aufnahmen (PET + T1) mit `SPM12_Centaur.m` (MATLAB + SPM12) auswerten und gegen die App
     vergleichen; oder GAAIN nach Referenzdaten fragen.
-- Offen für Phase 0/1: Supplement (Tabelle S1: Messfenster PI-2620, RO948, GTP1).
+- 11.12.2026: Supplement (alz71886-sup-0002) gelesen, Tabelle S1 übernommen: FTP 80–100, MK-6240 90–110,
+  PI-2620 45–75, RO948 70–90, GTP1 60–90 min p. i. Supplementary Methods 1 beschreibt eine MR-lose Level-B-Kalibrierung
+  für PI-2620 (LMU, 30–60 min, SPM-OldNorm auf eine eigene PI-2620-Vorlage) – Vorbild für unsere PET-only-Route (Phase 2).
 
 ## Hintergrund
 
