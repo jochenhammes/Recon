@@ -70,7 +70,9 @@ import { type CentiloidCalibration, acquisitionWindow, centiloidFromMeans, guess
 import { type CentiloidVois, VOI_LABELS, type VoiName, loadVois, voiMeans, voiVolumeMl } from "./centiloid/vois";
 import { AtlasPanel, type RegionResult } from "./ui/AtlasPanel";
 import { atlasFromLabels, parseFslAtlasXml, parseLabelTable, pickAtlasEntries, regionStats } from "./atlas/atlas";
-import { BUNDLED, bundledEntry, defaultTemplateId, identifyUserFiles } from "./brain/catalog";
+import { BUNDLED, bundledEntry, CATALOG, defaultTemplateId, identifyUserFiles } from "./brain/catalog";
+import { DEFAULT_SURFACE_SETTINGS, sanitizeSurfaceSettings, type SurfaceSettings } from "./surface/settings";
+import { surfaceSpaceMatch } from "./surface/project";
 import { loadBundledEntry } from "./brain/load";
 import { cacheUserFiles, cachedEntryIds, cachedUserFiles, removeCachedEntry } from "./brain/userCache";
 import { BrainCatalog } from "./ui/BrainCatalog";
@@ -205,6 +207,15 @@ function baseName(e: Entry): string {
   return shortName(d && !d.label ? d.name : e.dataset.displayName);
 }
 
+/** Standard space of a dataset (transferred datasets, templates and atlases of the catalogue); undefined = patient space. */
+function entrySpace(e: Entry): string | undefined {
+  const d = e.dataset;
+  if (d.derivedFrom && d.derivedFrom.space !== "nativ") return d.derivedFrom.space;
+  const cat = d.catalogId ? CATALOG.find((c) => c.id === d.catalogId) : undefined;
+  if (cat) return cat.space;
+  return d.template ? d.template.name : undefined;
+}
+
 function entryLabel(e: Entry): string {
   const base = `${datasetModality(e.dataset)} · ${baseName(e)}${spaceSuffix(e)}`;
   return e.tag ? `${e.tag} – ${base}` : base;
@@ -274,6 +285,8 @@ function App() {
   const [cursor, setCursor] = useState<Vec3 | null>(null);
   /** MIP: dataset, color table and an own window (null = like the dataset), independent of the slice views. */
   const [mipChoice, setMipChoice] = useState<{ id: string | null; lut: ColorLut | null; window?: [number, number] | null }>({ id: null, lut: null });
+  /** Surface projection instead of the MIP (fourth tile). */
+  const [surfaceSettings, setSurfaceSettings] = useState<SurfaceSettings>(DEFAULT_SURFACE_SETTINGS);
   const [landmarkMode, setLandmarkMode] = useState(false);
   const [landmarkView, setLandmarkView] = useState<LandmarkSide>("base");
   /** Open tab of the "Ausrichten" card and the last landmark step, per target dataset. */
@@ -774,6 +787,7 @@ function App() {
       followup,
       dosimetry,
       mipChoice,
+      surfaceSettings,
     };
   }
 
@@ -848,6 +862,7 @@ function App() {
       setFollowup(st.followup ?? null);
       setDosimetry({ ...emptySetup(), ...(st.dosimetry ?? {}) });
       setMipChoice(st.mipChoice ?? { id: null, lut: null });
+      setSurfaceSettings(sanitizeSurfaceSettings(st.surfaceSettings));
       setVoi(null);
       setCoregResults({});
       setProjectionSet(null);
@@ -4453,7 +4468,11 @@ function App() {
     mipCandidates.map((e) => ({ id: e.id, modality: modalityLabel(unitSource(e.dataset)), excluded: !!(e.dataset.atlas || e.dataset.template || e.dataset.kindLabel) })),
     reference?.id,
   );
-  const mipEntry = byId(mipChoice.id) ?? byId(mipAutoId ?? null);
+  // Surface: automatically the topmost shown dataset in a standard space (not a template), else as the MIP.
+  const surfaceAutoId = surfaceSettings.on
+    ? mipCandidates.find((e) => !e.dataset.template && surfaceSpaceMatch(entrySpace(e)) !== "none")?.id
+    : undefined;
+  const mipEntry = byId(mipChoice.id) ?? byId(surfaceAutoId ?? mipAutoId ?? null);
   const mipW2v = mipEntry ? w2vById.get(mipEntry.id) : undefined;
   const mipLayer: ViewerLayer | undefined =
     mipEntry && mipW2v
@@ -4570,6 +4589,7 @@ function App() {
           activeLayerId={active && displayedIds.includes(active.id) ? active.id : (reference?.id ?? "")}
           mipLayerId={mipLayerId}
           mipLayer={mipLayer}
+          surface={{ settings: surfaceSettings, onChange: setSurfaceSettings, space: mipEntry ? entrySpace(mipEntry) : undefined }}
           onMipWindowChange={(w) => setMipChoice((m) => ({ ...m, window: w }))}
           paintMode={(brush.active && voiTool === "brush" && activeTab === "edit" && panelOpen) || (activeTab === "tumor" && panelOpen && !!tumor && (tumorMode === "add" || tumorMode === "erase"))}
           onPaint={activeTab === "tumor" ? tumorPaint : paint}
@@ -4596,14 +4616,15 @@ function App() {
             entries.length > 0 && (
               <LayerToggle
                 mip={{
+                  title: surfaceSettings.on ? tx("Oberfläche") : "MIP",
                   options: entries
-                    .filter((e) => !e.dataset.atlas)
+                    .filter((e) => surfaceSettings.on || !e.dataset.atlas)
                     .map((e, i) => ({ e, i, t: entryTimes.get(e.id) }))
                     .sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity) || a.i - b.i)
                     .map(({ e }) => ({ id: e.id, label: entryShort(e), title: entryLabel(e) })),
                   value: mipChoice.id && byId(mipChoice.id) ? mipChoice.id : null,
                   autoLabel: (() => {
-                    const a = byId(mipAutoId ?? null);
+                    const a = byId(surfaceAutoId ?? mipAutoId ?? null);
                     return a ? entryShort(a) : "–";
                   })(),
                   lut: mipChoice.lut,

@@ -36,7 +36,10 @@ export interface SurfaceViewProps {
   onDoubleClick?: () => void;
   /** Initial / externally chosen view. */
   preset?: ViewPreset;
+  onPresetChange?: (p: ViewPreset) => void;
   active?: boolean;
+  /** Shown over the canvas (hints, settings panel). */
+  children?: ReactNode;
 }
 
 const BG: [number, number, number] = [0, 0, 0];
@@ -69,14 +72,18 @@ export function SurfaceView(props: SurfaceViewProps) {
   const frame = useMemo(() => fitCamera(presetRotation(preset), shown.map(({ h }) => h.surfaces[surface]), shown.map(({ i }) => offsets[i])), [preset, shown, surface, offsets]);
   const cam = useMemo<SurfaceCamera>(() => ({ ...frame, rot, zoom }), [frame, rot, zoom]);
 
-  function choosePreset(p: ViewPreset) {
+  function applyPreset(p: ViewPreset) {
     setPreset(p);
     setPresetHemis(presetHemispheres(p));
     setRot(presetRotation(p));
     setZoom(1);
   }
+  function choosePreset(p: ViewPreset) {
+    applyPreset(p);
+    props.onPresetChange?.(p);
+  }
   useEffect(() => {
-    if (props.preset) choosePreset(props.preset);
+    if (props.preset) applyPreset(props.preset);
   }, [props.preset]);
 
   // Marker: nearest mid-surface vertex of the shown hemispheres (≤ 4 mm).
@@ -235,6 +242,7 @@ export function SurfaceView(props: SurfaceViewProps) {
           }}
           onMouseLeave={() => (drag.current = null)}
         />
+        {props.children}
       </div>
     </div>
   );

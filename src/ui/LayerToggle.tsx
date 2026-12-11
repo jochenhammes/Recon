@@ -41,6 +41,8 @@ function byTime(rows: LayerToggleRow[]): { row: LayerToggleRow; group?: string }
 
 /** MIP view: its own dataset and color table. */
 export interface MipSettings {
+  /** Section heading (default "MIP"). */
+  title?: string;
   options: { id: string; label: string; title?: string }[];
   /** Chosen dataset; null = automatic. */
   value: string | null;
@@ -144,7 +146,7 @@ export function LayerToggle({
       )}
       {mip && (
         <>
-          <div className="layer-toggle-sep">MIP</div>
+          <div className="layer-toggle-sep">{mip.title ?? "MIP"}</div>
           <div className="layer-mip">
             <select value={mip.value ?? ""} aria-label={t("Datensatz der MIP")} onChange={(e) => mip.onChange(e.target.value || null)}>
               <option value="">{t("automatisch ({name})", { name: mip.autoLabel })}</option>
