@@ -47,7 +47,34 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
     Readme liegen die Originale dort zu weit inferior/medial). Die App lädt bevorzugt den 2009c-Satz.
   - `CenTauR_results_MK6240.csv`: SUVR und CTR der Standardmethode je ROI, n = 50; `MK_anonymised_demo.csv`:
     Geschlecht, Alter, Diagnose, MMSE, CDR, Aβ-Status. Bilder: `<id>_T0_MK6240.nii`, `<id>_T0_MRI_T1W.nii`.
-- Offen für Phase 0/1: Supplement (Tabelle S1), FTP-Datensatz.
+- 10./11.12.2026: Level-A-Läufe der MR-Route (`scripts/centaur/levelA.test.ts`, `vitest.validation.config.ts`),
+  CTR App gegen CTR Standard, alle Probanden. Varianten:
+  - `affine`: T1 → MNI affin, Gewebemaske aus der Vorlage.
+  - `affine-seg`: affin, Gewebemaske aus der FastSurfer-Segmentierung des Probanden.
+  - `warp`: DCT-Verformung auf Intensität (T1 gegen Vorlagen-T1) – verworfen, Frontal-ROI um bis zu 13 mm verschoben
+    (Steigung 0,28).
+  - `segwarp`: DCT-Verformung auf Gewebekontrast (FastSurfer-Labels → 0/0,5/1 gegen 0,5·GM + WM der Vorlage),
+    Gewebemaske aus der Vorlage; `segwarp-seg`: dasselbe mit Gewebemaske des Probanden.
+  - Ergebnis (Steigung / Achsenabschnitt / R², ✔ = Level A):
+
+    | Tracer, Variante | Universal | Meta Temporal | Mesial Temporal | Temporoparietal | Frontal |
+    |---|---|---|---|---|---|
+    | MK-6240, affine | 0,931 / −0,5 / 0,995 | 0,876 / +0,8 / 0,991 | 0,870 / +1,3 / 0,983 | 0,914 / −0,2 / 0,995 | 0,885 / −0,8 / 0,984 |
+    | MK-6240, affine-seg | 0,943 / −1,0 / 0,994 | 0,930 / −0,3 / 0,992 | 0,896 / +0,4 / 0,986 | 0,941 / −0,9 / 0,994 | 0,852 / −0,7 / 0,983 |
+    | MK-6240, segwarp | 0,997 / +0,9 / 0,996 ✔ | 0,928 / +2,2 / 0,991 | 0,950 / +1,6 / 0,994 | 0,980 / +1,3 / 0,995 | 0,983 / +0,2 / 0,994 ✔ |
+    | MK-6240, segwarp-seg | 1,006 / +0,5 / 0,998 ✔ | 0,983 / +1,2 / 0,997 ✔ | 0,959 / +1,4 / 0,995 | 1,004 / +0,7 / 0,997 ✔ | 0,950 / +0,5 / 0,995 |
+    | FTP, affine | 0,945 / −1,5 / 0,991 | 0,876 / −3,5 / 0,985 | 0,972 / −0,5 / 0,971 | 0,920 / −2,3 / 0,991 | 0,977 / +2,4 / 0,986 |
+    | FTP, affine-seg | 1,009 / +2,0 / 0,994 ✔ | 1,004 / +1,3 / 0,994 ✔ | 1,012 / +1,4 / 0,980 ✔ | 1,006 / +1,7 / 0,995 ✔ | 0,961 / +5,5 / 0,986 |
+    | FTP, segwarp | 0,975 / −3,4 / 0,993 | 0,898 / −6,0 / 0,988 | 0,976 / −2,1 / 0,981 | 0,950 / −4,0 / 0,992 | 1,009 / −0,2 / 0,994 ✔ |
+    | FTP, segwarp-seg | 1,031 / −0,4 / 0,994 | 1,009 / −1,7 / 0,994 ✔ | 1,014 / −1,1 / 0,981 ✔ | 1,024 / −0,5 / 0,995 | 1,006 / +2,5 / 0,994 |
+
+    (n = 50 MK-6240, n = 100 FTP; FTP affine-seg Universal knapp an der Grenze, Achsenabschnitt +1,99.)
+  - Folgerungen: Die Gewebemaske des Probanden ist entscheidend (wie in der Standardmethode). Die gewebebasierte
+    Verformung hilft bei MK-6240 deutlich, bei FTP ist schon affin + eigene Maske gleichauf. Keine Variante besteht
+    alle 5 ROIs bei beiden Tracern; Frontal und (MK-6240) Mesial Temporal sind die Schwachstellen.
+  - Nächste Schritte: Frontal (dünnes dorsales Band) und Mesial Temporal (Plexus choroideus, Hippocampus-Rand)
+    gezielt untersuchen; Maskenschnitt gegen SPM c1 + c2 vergleichen.
+- Offen für Phase 0/1: Supplement (Tabelle S1).
 
 ## Hintergrund
 
