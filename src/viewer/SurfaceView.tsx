@@ -1,13 +1,14 @@
 /**
  * 3D view of the cortex surface (instead of the MIP): drag = rotate (trackball), wheel = zoom, click = pick a vertex,
- * double click = maximise. WebGL2 with its own depth buffer; CPU rasteriser as fallback. The marker (crosshair in
+ * double click = maximise, play button = turntable rotation about the vertical axis. WebGL2 with its own depth buffer; CPU rasteriser as fallback. The marker (crosshair in
  * MNI coordinates) is shown at the nearest mid-surface vertex when it lies on the cortex.
  */
+import { Pause, RotateCw } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Vec3 } from "../core/geometry";
 import { tr } from "../i18n";
-import { fitCamera, pixelScale, PRESET_LABELS, presetHemispheres, presetRotation, type Rot3, type SurfaceCamera, toView, trackball, VIEW_PRESETS, type ViewPreset } from "../surface/camera";
+import { fitCamera, pixelScale, PRESET_LABELS, presetHemispheres, presetRotation, type Rot3, spin, spinRadius, type SurfaceCamera, toView, trackball, VIEW_PRESETS, type ViewPreset } from "../surface/camera";
 import { displayOffsets, surfaceColors } from "../surface/display";
 import type { CortexSurfaceAsset, SurfaceName } from "../surface/mesh";
 import { type DrawMesh, pick, rasterize } from "../surface/raster";
@@ -56,6 +57,7 @@ export function SurfaceView(props: SurfaceViewProps) {
   const [rot, setRot] = useState<Rot3>(() => presetRotation(props.preset ?? "lateral-left"));
   const [zoom, setZoom] = useState(1);
   const [gpuFailed, setGpuFailed] = useState(false);
+  const [spinning, setSpinning] = useState(false);
   const drag = useRef<{ x: number; y: number; moved: number } | null>(null);
 
   const shown = useMemo(
@@ -70,7 +72,22 @@ export function SurfaceView(props: SurfaceViewProps) {
   );
   // Framing (centre, radius) is fitted to the preset and kept while rotating, so the brain does not jump.
   const frame = useMemo(() => fitCamera(presetRotation(preset), shown.map(({ h }) => h.surfaces[surface]), shown.map(({ i }) => offsets[i])), [preset, shown, surface, offsets]);
-  const cam = useMemo<SurfaceCamera>(() => ({ ...frame, rot, zoom }), [frame, rot, zoom]);
+  // While rotating, the framing must hold the brain at every angle.
+  const spinFrame = useMemo(() => (spinning ? { ...frame, radius: spinRadius(frame, shown.map(({ h }) => h.surfaces[surface]), shown.map(({ i }) => offsets[i])) } : frame), [spinning, frame, shown, surface, offsets]);
+  const cam = useMemo<SurfaceCamera>(() => ({ ...spinFrame, rot, zoom }), [spinFrame, rot, zoom]);
+
+  // Turntable: 36°/s, time-based (the CPU fallback draws fewer frames but turns at the same speed).
+  useEffect(() => {
+    if (!spinning) return;
+    let last = performance.now();
+    let id = requestAnimationFrame(function step(now) {
+      const dt = Math.min(0.2, (now - last) / 1000);
+      last = now;
+      if (!drag.current) setRot((r) => spin(r, (dt * Math.PI) / 5));
+      id = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [spinning]);
 
   function applyPreset(p: ViewPreset) {
     setPreset(p);
@@ -205,6 +222,15 @@ export function SurfaceView(props: SurfaceViewProps) {
               </option>
             ))}
           </select>
+          <button
+            className={`mini-btn${spinning ? " active" : ""}`}
+            title={spinning ? tr("Drehung anhalten") : tr("Automatisch um die Hochachse drehen")}
+            aria-label={spinning ? tr("Drehung anhalten") : tr("Drehen")}
+            aria-pressed={spinning}
+            onClick={() => setSpinning((s) => !s)}
+          >
+            {spinning ? <Pause size={12} /> : <RotateCw size={12} />}
+          </button>
           {props.actions}
         </span>
       </div>

@@ -83,6 +83,28 @@ export function trackball(rot: Rot3, dx: number, dy: number, pixelsPerTurn = 720
   return orthonormalize(mul3(mul3(rx, ry), rot));
 }
 
+/**
+ * Turntable: rotates the object by `angle` (radians) about the world superior axis (+z), whatever the current view,
+ * so the brain spins upright like on a turntable.
+ */
+export function spin(rot: Rot3, angle: number): Rot3 {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return orthonormalize(mul3(rot, [c, -s, 0, s, c, 0, 0, 0, 1]));
+}
+
+/**
+ * Radius that keeps the point sets inside the view for every turntable angle: horizontal distance from the
+ * centre's vertical axis and the vertical extent, whichever the view shows (≥ the fitted radius).
+ */
+export function spinRadius(cam: SurfaceCamera, sets: Float32Array[], offsets: number[] = []): number {
+  let r = 0;
+  sets.forEach((p, i) => {
+    const dx = offsets[i] ?? 0;
+    for (let v = 0; v < p.length; v += 3) r = Math.max(r, Math.hypot(p[v] + dx - cam.center[0], p[v + 1] - cam.center[1]), Math.abs(p[v + 2] - cam.center[2]));
+  });
+  return Math.max(cam.radius, 1.04 * r);
+}
+
 /** Gram–Schmidt on the rows (keeps the rotation exact after many drags). */
 function orthonormalize(m: Rot3): Rot3 {
   const r = normalize([m[0], m[1], m[2]]);

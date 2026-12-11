@@ -216,6 +216,8 @@ Dickenkarte selbst oder ein Atlas.
    Fenster kommen vom Datensatz bzw. von *LUT* und *Min*/*Max* dieses Abschnitts.
 3. **Ansicht** im Auswahlfeld der Kachel: lateral und medial je links/rechts, dorsal, ventral, frontal, okzipital
    (mediale Ansichten blenden die andere Hemisphäre aus). Ziehen dreht frei, das Mausrad zoomt, Doppelklick maximiert.
+   Der **Drehen**-Knopf (Pfeil-Symbol) dreht die Oberfläche fortlaufend um die Hochachse (36°/s, ein Umlauf in 10 s);
+   noch einmal klicken (Pause-Symbol) hält sie an. Ziehen und Klicken funktionieren auch während der Drehung.
 4. **Einstellungen** (Schieberegler-Symbol):
    - **Fläche:** *White* (Mark/Rinde-Grenze), *Mitte der Rinde*, *Pial* (Außenfläche) oder *Aufgebläht* (alle Furchen
      sichtbar; dunkelgrau = Sulcus, hellgrau = Gyrus). Die Werte sind auf allen vier Flächen dieselben, nur die Form
@@ -232,8 +234,11 @@ Dickenkarte selbst oder ein Atlas.
 5. **Klick auf die Oberfläche** setzt das Fadenkreuz auf diesen Kortexpunkt (MNI-Koordinate der Mittelfläche); die
    Schnittbilder folgen. Umgekehrt markiert ein Kreuz die Fadenkreuzposition auf der Oberfläche, wenn sie höchstens 4 mm
    von der Rinde entfernt liegt. Unten in der Kachel stehen die Region (DKT-Atlas der Vorlage) und der projizierte Wert.
-6. **Mehrfachansicht** (Bilder-Symbol): alle acht Ansichten mit Datensatzname, Einstellungen und Farbskala als PNG,
-   z. B. für Befunde. Der *Screenshot* des Viewers enthält die Kachel ebenfalls.
+6. **Bericht** (Bilder-Symbol): öffnet anstelle des Viewers eine Berichtsvorschau – wie die Dosimetrie-Berichte –
+   mit der Mehrfachansicht (alle acht Ansichten mit Datensatzname, Einstellungen und Farbskala), einer Tabelle der
+   Einstellungen und dem Mittel der projizierten Werte je DKT-Region und Hemisphäre (mit rechts − links; nicht bei
+   Atlanten). Oben **Drucken / PDF** und **HTML** (eigenständige Datei mit eingebettetem Bild); **Esc** oder **×**
+   kehrt zum Viewer zurück. Der *Screenshot* des Viewers enthält die Kachel ebenfalls.
 
 Alle Einstellungen werden in der Projektdatei gespeichert.
 

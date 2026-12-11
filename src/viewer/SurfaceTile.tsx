@@ -2,20 +2,24 @@
  * Fourth viewer tile in surface mode: projects the MIP dataset (a standard-space volume) onto the MNI152 2009c
  * cortex surfaces and shows it with the dataset's window and colour table. Clicking the surface sets the
  * crosshair; the crosshair is marked on the surface. Settings (surface, hemispheres, projection, threshold,
- * depth, view) belong to the project; the report panel exports all eight views as PNG.
+ * depth, view) belong to the project; the report (eight views, settings, regional means) opens in report mode
+ * instead of the viewer, like the dosimetry reports (print/PDF, HTML).
  */
 import { Images, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { brainLabelMap } from "../brain/brainSeg";
 import { formatValue } from "../components/format";
+import { getExportPatientId, umlaut, withPatientId } from "../core/exportName";
 import { applyWorldToVoxel, invert3, type Vec3, voxelToWorld, worldToVoxelTransform } from "../core/geometry";
 import { tr, tx } from "../i18n";
 import { surfaceColors } from "../surface/display";
 import { loadCortexSurface } from "../surface/load";
 import { SURFACE_NAMES, type CortexSurfaceAsset } from "../surface/mesh";
-import { downloadCanvas, renderMultiView } from "../surface/multiView";
+import { ReportOverlay } from "../dosimetry/ReportOverlay";
+import { renderMultiView } from "../surface/multiView";
 import { PROJECTION_MODES, sampledVolume, surfaceSpaceMatch } from "../surface/project";
+import { buildSurfaceReport, regionMeans } from "../surface/report";
 import { runSurfaceProjection } from "../surface/runProjection";
 import { effectiveMode, type HemisphereName, MODE_LABELS, regionName, SURFACE_LABELS, type SurfaceSettings } from "../surface/settings";
 import { SurfaceView } from "./SurfaceView";
@@ -46,6 +50,7 @@ export function SurfaceTile({ layer, space, settings, onSettingsChange, cursor, 
   const [busy, setBusy] = useState(false);
   const [projError, setProjError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -147,7 +152,40 @@ export function SurfaceTile({ layer, space, settings, onSettingsChange, cursor, 
           ? undefined
           : { lut: display.lut, min: formatValue(display.window[0] * scale), max: formatValue(display.window[1] * scale), unit: layer.unit?.label },
     });
-    downloadCanvas(canvas, `recon-studio-oberflaeche-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`);
+    const unit = layer.unit?.label;
+    const settingsRows: [string, string][] = [
+      [tr("Datensatz"), layer.title ?? layer.label],
+      [tr("Raum"), `${space ?? "–"}${match === "approx" ? ` (${tr("weicht leicht von MNI152 2009c ab")})` : ""}`],
+      [tr("Projektion"), tr(MODE_LABELS[mode])],
+      [tr("Fläche"), tr(SURFACE_LABELS[settings.surface])],
+      [tr("Hemisphären"), settings.hemispheres.map((h) => tr(h === "left" ? "links" : "rechts")).join(", ")],
+    ];
+    if (mode !== "label") {
+      settingsRows.push([tr("Fenster"), `${formatValue(display.window[0] * scale)} – ${formatValue(display.window[1] * scale)}${unit ? ` ${unit}` : ""}`]);
+      settingsRows.push([tr("Schwelle"), settings.threshold > 0 ? `${display.lut === "diverging" ? "|x| ≥ " : "≥ "}${formatValue(settings.threshold)}` : tr("aus")]);
+    }
+    settingsRows.push([tr("Pfad verlängern (mm)"), formatValue(settings.extendMm)]);
+    settingsRows.push([tr("Oberfläche"), tr("MNI152 2009c, eigene Pipeline (FastSurferVINN-Segmentierung, Laplace-Potential), 2 × 40 000 Knoten")]);
+    setReport(
+      buildSurfaceReport({
+        title: layer.title ?? layer.label,
+        patientId: getExportPatientId() || undefined,
+        created: new Date(),
+        image: canvas.toDataURL("image/png"),
+        settings: settingsRows,
+        regions: mode !== "label" && values ? regionMeans(asset, values, regionNames(), scale) : undefined,
+        unit,
+      }),
+    );
+  }
+  function downloadReport() {
+    if (!report) return;
+    const url = URL.createObjectURL(new Blob([report], { type: "text/html;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = withPatientId(tx("Kortexoberfläche.html")).replace(/[äöüÄÖÜß]/g, umlaut);
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   const hint = loadError
@@ -201,7 +239,7 @@ export function SurfaceTile({ layer, space, settings, onSettingsChange, cursor, 
           <button className={`mini-btn${menuOpen ? " active" : ""}`} title={tr("Einstellungen der Oberfläche")} aria-label={tr("Einstellungen der Oberfläche")} aria-pressed={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
             <SlidersHorizontal size={12} />
           </button>
-          <button className="mini-btn" title={tr("Mehrfachansicht (8 Ansichten mit Farbskala) als PNG speichern")} aria-label={tr("Mehrfachansicht als PNG")} onClick={exportPanel}>
+          <button className="mini-btn" title={tr("Bericht: Mehrfachansicht (8 Ansichten mit Farbskala), Einstellungen und Mittel je Region")} aria-label={tr("Bericht anzeigen")} disabled={!layer || match === "none"} onClick={exportPanel}>
             <Images size={12} />
           </button>
           {toggle}
@@ -230,6 +268,7 @@ export function SurfaceTile({ layer, space, settings, onSettingsChange, cursor, 
           {info.value !== null && `: ${info.value}`}
         </div>
       )}
+      {report && <ReportOverlay html={report} title={tr("Kortexoberfläche")} onDownload={downloadReport} onClose={() => setReport(null)} />}
       {menuOpen && (
         <div className="surface-settings" role="dialog" aria-label={tr("Einstellungen der Oberfläche")}>
           <label>
