@@ -15,7 +15,8 @@
  * - CENTAUR_MEASURES: comma-separated measurements per variant, from one normalization (default grid): "grid" ROI means
  *   on the template grid, PET linear (rows named <variant>); "grid-bs" the same with B-spline PET; "native" in the
  *   subject's conformed 1 mm space like the standard method (`nativeRoiMeans`, B-spline PET, needs -seg);
- *   "native-lin" linear PET; "native-nogate" without tissue cut. Rows other than grid are named <variant>:<measure>.
+ *   "native-lin" linear PET; "native-nogate" without tissue cut; "native-refgate" reference cut too; "native-dil<n>" /
+ *   "native-ero<n>" tissue mask dilated/eroded by n voxels; "native-s<fwhm>" PET smoothed (Gaussian, mm) first. Rows other than grid are named <variant>:<measure>.
  * - CENTAUR_RES: template grid in mm, 2 (default) or 1 (registration still on 2 mm, PET resampled and measured on 1 mm);
  * - CENTAUR_FRESH=1: start over instead of resuming an existing per-subject file.
  * Writes per-subject rows and the summary to $CENTAUR_DATA/results/ (licensed derivative: stays local).
@@ -35,6 +36,7 @@ import { STANDARD_EQUATIONS, type Tracer, ctrFromSuvr } from "../../src/centaur/
 import { parenchymaMask, runCentaurPipeline, tissueOnTemplate } from "../../src/centaur/pipeline";
 import { centaurFromMeans } from "../../src/centaur/centaur";
 import { nativeRoiMeans } from "../../src/centaur/native";
+import { gaussianSmooth } from "../../src/edit/filters";
 import { roiMeans } from "../../src/centaur/rois";
 import { IDENTITY_MAT4, transformedWorldToVoxel } from "../../src/core/transform";
 import { pullbackPositions } from "../../src/normalization/model";
@@ -152,7 +154,15 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
             const g = out.normalization.grid;
             res = centaurFromMeans(roiMeans(new Volume3D(data, g.nz, g.ny, g.nx, [g.geometry.spacing[2], g.geometry.spacing[1], g.geometry.spacing[0]], g.geometry), rois, gateSeg), TRACER, "mr");
           } else if (m.startsWith("native")) {
-            const means = nativeRoiMeans(petV, out.petToSubject, out.normalization, rois, seg!.tissue, { interpolation: m === "native-lin" ? "linear" : "bspline", gate: m !== "native-nogate" });
+            // native[-lin|-nogate|-refgate|-dil<n>|-ero<n>|-s<fwhm>]: interpolation, tissue cut, PET smoothing.
+            const sm = /-s(\d+(?:\.\d+)?)$/.exec(m), dil = /-dil(\d+)$/.exec(m), ero = /-ero(\d+)$/.exec(m);
+            const src = sm ? new Volume3D(gaussianSmooth(petV, Number(sm[1])), petV.nz, petV.ny, petV.nx, petV.voxelSpacingMm, petV.geometry) : petV;
+            const means = nativeRoiMeans(src, out.petToSubject, out.normalization, rois, seg!.tissue, {
+              interpolation: m === "native-lin" ? "linear" : "bspline",
+              gate: m !== "native-nogate",
+              refGate: m === "native-refgate",
+              gateDilate: dil ? Number(dil[1]) : ero ? -Number(ero[1]) : 0,
+            });
             res = centaurFromMeans(means, TRACER, "mr");
           }
           for (const r of res.rois) {

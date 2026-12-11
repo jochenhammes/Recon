@@ -15,7 +15,7 @@ import { type CentaurRois, type MaskName, ROI_NAMES, type RoiMean } from "./rois
  *   the FastSurfer segmentation (`tissueFromLabels`), in the subject's world (the T1 frame).
  * @param petToSubject PET world → subject world (rigid coregistration).
  */
-export function nativeRoiMeans(pet: Volume3D, petToSubject: Mat4, n: Normalization, rois: CentaurRois, tissue: Volume3D, opts: { interpolation?: Interpolation; gate?: boolean } = {}): RoiMean[] {
+export function nativeRoiMeans(pet: Volume3D, petToSubject: Mat4, n: Normalization, rois: CentaurRois, tissue: Volume3D, opts: { interpolation?: Interpolation; gate?: boolean; refGate?: boolean; gateDilate?: number } = {}): RoiMean[] {
   const names = [...ROI_NAMES, "Reference"].filter((m) => rois.volumes[m as MaskName]) as MaskName[];
   const masks = names.map((m) => rois.volumes[m]!);
   const maskW2v = masks.map((m) => worldToVoxelTransform(m.geometry));
@@ -57,11 +57,12 @@ export function nativeRoiMeans(pet: Volume3D, petToSubject: Mat4, n: Normalizati
 
   const voxelMl = (sub.spacing[0] * sub.spacing[1] * sub.spacing[2]) / 1000;
   const gate = opts.gate ?? true;
+  const tis = opts.gateDilate ? morph(tissue, opts.gateDilate) : tissue.data;
   return names.map((name, b) => {
     let sum = 0, cnt = 0;
     idx.forEach((o, q) => {
       if (!(lab[q] & (1 << b))) return;
-      if (gate && name !== "Reference" && !(tissue.data[o] > 0.5)) return;
+      if (gate && (name !== "Reference" || opts.refGate) && !(tis[o] > 0.5)) return;
       const v = vals[q];
       if (!Number.isFinite(v)) return;
       sum += v;
@@ -117,4 +118,23 @@ export function templatePositions(n: Normalization): (q: number[]) => [number, n
     if (u[0] < -0.5 || u[1] < -0.5 || u[2] < -0.5 || u[0] > nx - 0.5 || u[1] > ny - 0.5 || u[2] > nz - 0.5) return undefined;
     return voxelToWorld(g.geometry, u[0], u[1], u[2]);
   };
+}
+
+/** Binary dilation (r > 0) or erosion (r < 0) of a mask by |r| voxels (6-neighbourhood, repeated). */
+function morph(v: Volume3D, r: number): Float32Array {
+  const { nx, ny, nz } = v;
+  let a = Float32Array.from(v.data, (x) => (x > 0.5 ? 1 : 0));
+  const grow = r > 0;
+  for (let it = 0; it < Math.abs(r); it++) {
+    const b = Float32Array.from(a);
+    for (let k = 1; k < nz - 1; k++)
+      for (let j = 1; j < ny - 1; j++)
+        for (let i = 1; i < nx - 1; i++) {
+          const o = i + nx * (j + ny * k);
+          const nb = [o - 1, o + 1, o - nx, o + nx, o - nx * ny, o + nx * ny];
+          if (grow ? !a[o] && nb.some((q) => a[q]) : a[o] && nb.some((q) => !a[q])) b[o] = grow ? 1 : 0;
+        }
+    a = b;
+  }
+  return a;
 }
