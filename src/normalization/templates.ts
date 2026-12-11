@@ -33,6 +33,12 @@ export const BUNDLED_MNI = {
     "ICBM 152 Nonlinear Asymmetrical 2009c (Fonov et al. 2009/2011), © 1993–2004 Louis Collins, McConnell Brain Imaging Centre, MNI, McGill University; via TemplateFlow.",
 };
 
+/** GM/WM probability maps of MNI152 2009c (1 mm), e.g. for the CenTauR tissue-contrast warp. */
+export const MNI_PROBSEG = {
+  gm: `${BASE}MNI152NLin2009cAsym_res-01_label-GM_probseg.nii.gz`,
+  wm: `${BASE}MNI152NLin2009cAsym_res-01_label-WM_probseg.nii.gz`,
+};
+
 export async function fetchNifti(url: string) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(t("Vorlage konnte nicht geladen werden ({status}).", { status: res.status }));

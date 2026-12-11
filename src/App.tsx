@@ -28,6 +28,10 @@ import { type Normalization, sameGrid, pullbackPositions, resampleField } from "
 import { buildDeformationField, fieldCoverage, parseDeformationField } from "./normalization/yfield";
 import { DeformationFieldCard } from "./ui/DeformationFieldCard";
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
+import { CentaurPanel, type CentaurOutcome } from "./ui/CentaurPanel";
+import { MR_VALIDATION, TRACER_LABELS, TRACER_WINDOWS, type Tracer, tracerFromName } from "./centaur/centaur";
+import { type CentaurRois, ROI_LABELS, loadRois } from "./centaur/rois";
+import { runCentaurMr } from "./centaur/runCentaur";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
 import { brainLabelMap } from "./brain/brainSeg";
@@ -455,6 +459,16 @@ function App() {
   const [centiloidOutcome, setCentiloidOutcome] = useState<CentiloidOutcome | null>(null);
   const centiloidCancelled = useRef(false);
   const normRun = useRef<{ cancel: () => void } | null>(null);
+  // ── CenTauR (tau PET, MR route) ──
+  const [centaurRois, setCentaurRois] = useState<CentaurRois | null>(null);
+  const [centaurRunning, setCentaurRunning] = useState(false);
+  const [centaurStatus, setCentaurStatus] = useState<string | null>(null);
+  const [centaurError, setCentaurError] = useState<string | null>(null);
+  const [centaurOutcome, setCentaurOutcome] = useState<CentaurOutcome | null>(null);
+  const centaurRun = useRef<{ cancel: () => void } | null>(null);
+  const centaurCancelled = useRef(false);
+  /** Last segmentation for CenTauR (per T1 volume), so a second tracer or PET needs no new segmentation. */
+  const centaurSeg = useRef<{ vol: Volume3D; seg: BrainSegResult } | null>(null);
   const [loadBusy, setLoadBusy] = useState(false);
   const [exportActivity, setExportActivity] = useState<string | null>(null);
   /** Patient ID: prefix of all exported NIfTI/CSV file names. */
@@ -2463,6 +2477,91 @@ function App() {
     }
   }
 
+  // ── CenTauR ──
+  async function loadCentaurRois(files: File[]) {
+    setCentaurError(null);
+    try {
+      setCentaurRois(await loadRois(await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))));
+    } catch (e) {
+      setCentaurError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** Tracer named in the PET's DICOM header (radiopharmaceutical), if recognisable. */
+  function centaurTracerOf(petId: string): Tracer | null {
+    const e = byId(petId);
+    const src = e ? unitSource(e.dataset) : undefined;
+    if (src?.kind !== "dicom") return null;
+    const w = acquisitionWindow(src.files[0].dataSet);
+    return "reason" in w ? null : tracerFromName(w.tracerName);
+  }
+
+  /**
+   * CenTauR MR route (src/centaur/mrRoute.ts, validated on the GAAIN reference data): FastSurferVINN segmentation of
+   * the T1 (reused from cortical thickness or an earlier run), then registration, tissue-driven warp and the ROI means
+   * in the subject's space in a worker. The PET's registration to the T1 is kept in the app.
+   */
+  async function runCentaur(petId: string, t1Id: string, tracer: Tracer) {
+    const pet = byId(petId);
+    const t1 = byId(t1Id);
+    if (!pet || !t1 || !centaurRois || centaurRunning) return;
+    centaurCancelled.current = false;
+    setCentaurRunning(true);
+    setCentaurError(null);
+    setCentaurOutcome(null);
+    const started = performance.now();
+    const warnings: string[] = [];
+    const checkCancel = () => {
+      if (centaurCancelled.current) throw new DOMException("cancelled", "AbortError");
+    };
+    try {
+      const vol = t1.dataset.current;
+      let seg = centaurSeg.current?.vol === vol ? centaurSeg.current.seg : thicknessCache.current?.vol === vol ? thicknessCache.current.seg : undefined;
+      if (!seg) {
+        const step = tx("1/2 Gehirnsegmentierung");
+        setCentaurStatus(step);
+        const run = runBrainSegmentation(vol, "auto", (p) => setCentaurStatus(`${step} – ${p.stage}${p.total ? ` ${Math.round((100 * p.done) / p.total)} %` : ""}`));
+        centaurRun.current = run;
+        seg = await run.promise;
+        centaurSeg.current = { vol, seg };
+      }
+      checkCancel();
+      if (seg.note) warnings.push(seg.note);
+      const run = runCentaurMr({ pet: pet.dataset.current, t1: vol, labels: seg.labels, labelGrid: seg.grid, rois: centaurRois, tracer }, (s) => setCentaurStatus(`2/2 ${s} …`));
+      centaurRun.current = run;
+      const out = await run.promise;
+      checkCancel();
+      updateEntry(pet.id, { matrix: multiply4(t1.matrix, out.petToSubject) });
+
+      const v = MR_VALIDATION[tracer];
+      if (v.status === "unvalidated") warnings.push(tx(v.note));
+      const n = out.normalization;
+      if (n.warp && n.warp.foldedFraction > 0.001) warnings.push(tx("Verformung faltet sich in {v} % der Hirnvoxel.", { v: (100 * n.warp.foldedFraction).toFixed(2) }));
+      const ref = out.means.find((m) => m.name === "Reference");
+      if (!ref || !(ref.voxels > 0) || !Number.isFinite(out.result.reference)) warnings.push(tx("Referenzregion ohne Daten – CTR nicht berechenbar (Sichtfeld des PET prüfen)."));
+      for (const m of out.means) if (m.name !== "Reference" && m.voxels === 0) warnings.push(tx("ROI „{roi}“ ohne Daten.", { roi: tx(ROI_LABELS[m.name]) }));
+      const src = unitSource(pet.dataset);
+      if (src.kind === "dicom") {
+        const w = acquisitionWindow(src.files[0].dataSet);
+        const win = TRACER_WINDOWS[tracer];
+        if ("reason" in w) warnings.push(tx("Aufnahmezeitfenster nicht prüfbar: {reason}", { reason: w.reason }));
+        else {
+          const end = w.endMin > w.startMin ? w.endMin : w.startMin;
+          if (win && (w.startMin < win[0] - 5 || end > win[1] + 5)) warnings.push(tx("Aufnahme {v}–{v2} min p. i., die CenTauR-Gleichung gilt für {a}–{b} min p. i.", { v: w.startMin.toFixed(0), v2: end.toFixed(0), a: win[0], b: win[1] }));
+          const named = tracerFromName(w.tracerName);
+          if (named && named !== tracer) warnings.push(tx("Header nennt „{tracerName}“, gewählt ist {tracer}.", { tracerName: w.tracerName ?? "", tracer: TRACER_LABELS[tracer] }));
+        }
+      }
+      setCentaurOutcome({ result: out.result, means: out.means, datasetLabel: pet.dataset.displayName, warnings, seconds: (performance.now() - started) / 1000 });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) setCentaurError(tx("CenTauR-Bestimmung fehlgeschlagen: {v}", { v: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setCentaurStatus(null);
+      setCentaurRunning(false);
+      centaurRun.current = null;
+    }
+  }
+
   // ── Atlas / SUVR ──
   async function addBundledAtlas(id = "cerebra-1") {
     const e = bundledEntry(id);
@@ -3950,6 +4049,7 @@ function App() {
     </NormalizationPanel>
   );
 
+  const thicknessT1s = subjectCandidates.filter((e) => datasetModality(e.dataset) === "MR");
   const suvrTab = (
     <>
       <CentiloidPanel
@@ -3988,6 +4088,24 @@ function App() {
         outcome={centiloidOutcome}
         error={centiloidError}
       />
+      <CentaurPanel
+        roisLoaded={centaurRois ? tx("ROIs geladen: {v}", { v: Object.keys(centaurRois.volumes).map((k) => tx(ROI_LABELS[k as keyof typeof ROI_LABELS])).join(", ") }) : null}
+        onLoadRois={(f) => void loadCentaurRois(f)}
+        pets={subjectCandidates.filter((e) => datasetModality(e.dataset) === "PT").map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        defaultPetId={subjectCandidates.find((e) => datasetModality(e.dataset) === "PT")?.id ?? null}
+        t1s={thicknessT1s.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        defaultT1Id={thicknessT1s.find((e) => /t1|mprage|spgr|bravo|tfe/i.test(e.dataset.displayName))?.id ?? thicknessT1s[0]?.id ?? null}
+        guessTracer={centaurTracerOf}
+        running={centaurRunning}
+        status={centaurStatus}
+        onRun={(p, t, tr) => void runCentaur(p, t, tr)}
+        onCancel={() => {
+          centaurCancelled.current = true;
+          centaurRun.current?.cancel();
+        }}
+        outcome={centaurOutcome}
+        error={centaurError}
+      />
       <AtlasPanel
         atlases={entries.filter((e) => e.dataset.atlas).map((e) => ({ id: e.id, label: e.tag ? `${e.tag} – ${e.dataset.atlas!.name}` : e.dataset.atlas!.name, atlas: e.dataset.atlas! }))}
         onLoadBundled={() => void addBundledAtlas()}
@@ -4004,7 +4122,6 @@ function App() {
     </>
   );
 
-  const thicknessT1s = subjectCandidates.filter((e) => datasetModality(e.dataset) === "MR");
   const thicknessTab = (
     <ThicknessPanel
       t1s={thicknessT1s.map((e) => ({ id: e.id, label: entryLabel(e) }))}

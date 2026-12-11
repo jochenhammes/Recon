@@ -45,6 +45,18 @@ export const MR_VALIDATION: Record<Tracer, { status: Validation; released: boole
   GTP1: { status: "unvalidated", released: false, note: tk("Nicht validiert und nicht freigegeben.") },
 };
 
+/** Tracer from a DICOM radiopharmaceutical name, if recognisable. */
+export function tracerFromName(name: string | undefined): Tracer | null {
+  if (!name) return null;
+  const n = name.toLowerCase().replace(/[\s_]/g, "");
+  if (/flortaucipir|av-?1451|tauvid/.test(n)) return "FTP";
+  if (/mk-?6240|florquinitau/.test(n)) return "MK6240";
+  if (/pi-?2620/.test(n)) return "PI2620";
+  if (/ro-?948/.test(n)) return "RO948";
+  if (/gtp-?1/.test(n)) return "GTP1";
+  return null;
+}
+
 export interface CtrEquation {
   slope: number;
   intercept: number;
@@ -131,7 +143,15 @@ export interface CentaurRoiResult {
   /** SUVR mapped to the standard method (identity for Level A). */
   suvrStd: number;
   ctr: number;
+  /** Range of CTR for SUVR ± `uncertainty` (unvalidated tracers only). */
+  ctrRange?: [number, number];
 }
+
+/**
+ * Relative SUVR uncertainty assumed for tracers without reference data: the app's MR route was within 0–3 % of the
+ * standard method's SUVR for MK-6240 and flortaucipir (slopes 0.98–1.03), so ± 3 % is the plausible size for others.
+ */
+export const UNVALIDATED_SUVR_UNCERTAINTY = 0.03;
 
 export interface CentaurResult {
   tracer: Tracer;
@@ -141,6 +161,13 @@ export interface CentaurResult {
   rois: CentaurRoiResult[];
   /** Cut-point id → CTR at or above the cut-point; absent when the ROI's CTR is unknown. */
   flags: Record<string, boolean>;
+  /** Relative SUVR uncertainty applied (unvalidated tracers), else undefined. */
+  uncertainty?: number;
+  /** Cut-point id → the flag flips within the uncertainty range ("grenzwertig"). */
+  borderline: Record<string, boolean>;
+  /** Stage or tau group could change within the uncertainty range. */
+  stageBorderline: boolean;
+  tauGroupBorderline: boolean;
   stage: BiologicalStage | null;
   tauGroup: "low" | "medium" | "high" | null;
 }
@@ -157,6 +184,13 @@ export function centaurFromMeans(means: RoiMean[], tracer: Tracer, route: Route,
     const suvrStd = link ? link.slope * suvr + link.intercept : suvr;
     rois.push({ roi, suvr, suvrStd, ctr: ctrFromSuvr(suvrStd, eqs[roi]) });
   }
+  // Without reference data (and without a calibration) the SUVR is only assumed to match the standard method.
+  const uncertainty = !calibration && MR_VALIDATION[tracer].status === "unvalidated" ? UNVALIDATED_SUVR_UNCERTAINTY : undefined;
+  if (uncertainty)
+    for (const r of rois) {
+      const a = ctrFromSuvr(r.suvrStd * (1 - uncertainty), eqs[r.roi]), b = ctrFromSuvr(r.suvrStd * (1 + uncertainty), eqs[r.roi]);
+      r.ctrRange = [Math.min(a, b), Math.max(a, b)];
+    }
   const flags: Record<string, boolean> = {};
   for (const c of CUT_POINTS) {
     const r = rois.find((x) => x.roi === c.roi);
@@ -165,6 +199,13 @@ export function centaurFromMeans(means: RoiMean[], tracer: Tracer, route: Route,
   // Level of the result: from the calibration used, else Level A only for a tracer validated as such on the MR route.
   const level = calibration?.level ?? (route === "mr" && MR_VALIDATION[tracer].status === "A" ? "A" : null);
   const ctr = (r: RoiName) => rois.find((x) => x.roi === r)?.ctr ?? NaN;
+  const range = (r: RoiName): [number, number] => rois.find((x) => x.roi === r)?.ctrRange ?? [ctr(r), ctr(r)];
+  const borderline: Record<string, boolean> = {};
+  for (const c of CUT_POINTS) {
+    const [lo, hi] = range(c.roi);
+    if (uncertainty && Number.isFinite(lo) && Number.isFinite(hi)) borderline[c.id] = lo < c.ctr && hi >= c.ctr;
+  }
+  const flips = (ids: string[]) => ids.some((id) => borderline[id]);
   return {
     tracer,
     route,
@@ -174,5 +215,9 @@ export function centaurFromMeans(means: RoiMean[], tracer: Tracer, route: Route,
     flags,
     stage: biologicalStage(ctr("MesialTemporal"), ctr("Temporoparietal")),
     tauGroup: tauGroup(ctr("Universal")),
+    uncertainty,
+    borderline,
+    stageBorderline: flips(["mesial", "tp-moderate", "tp-high"]),
+    tauGroupBorderline: flips(["tau-medium", "tau-high"]),
   };
 }

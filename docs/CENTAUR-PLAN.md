@@ -111,6 +111,14 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   PI-2620 45–75, RO948 70–90, GTP1 60–90 min p. i. Supplementary Methods 1 beschreibt eine MR-lose Level-B-Kalibrierung
   für PI-2620 (LMU, 30–60 min, SPM-OldNorm auf eine eigene PI-2620-Vorlage) – Vorbild für unsere PET-only-Route (Phase 2).
 
+- 11.12.2026: App-Einbau (Phase 4, MR-Route): `src/centaur/mrRoute.ts` (validierte Methode als eine Funktion, im Runner
+  als Variante `app` gegen die Validierungsläufe geprüft: identisch bis 1e-5), Worker `src/workers/centaur.worker.ts`,
+  Panel `src/ui/CentaurPanel.tsx` im SUVR-Tab. Segmentierung wird von der Kortexdicke wiederverwendet. Nicht validierte
+  Tracer (PI-2620): CTR-Bereich für SUVR ± 3 % und Markierung „grenzwertig“ an den Cut-points.
+- 11.12.2026: Recherche PI-2620-Daten: kein frei herunterladbarer Datensatz. Wege per Antrag: ADNI4 (LONI IDA, PI-2620 im
+  Protokoll, Zahl freigegebener Scans offen), SCAN (NACC + LONI, PI-2620 bestätigt, Herkunft der Paper-Daten), HABS-HD
+  (> 675 PI-2620, DAPC-Antrag), dazu Anfrage an die Korrespondenzautoren bzw. GAAIN nach den PI-2620-Referenzwerten.
+
 ## Hintergrund
 
 - **Neue CenTauR-Skala (CTR).** Das alte CenTauRz von 2023 wird abgelöst.

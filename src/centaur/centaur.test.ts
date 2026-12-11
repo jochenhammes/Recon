@@ -80,4 +80,22 @@ describe("CenTauR scale (Moscoso Rial et al. 2026)", () => {
     // An uncalibrated non-MR route has no level.
     expect(centaurFromMeans(means, "FTP", "ct").level).toBeNull();
   });
+
+  it("unvalidated tracers: CTR range for SUVR ± 3 % and borderline cut-points", () => {
+    // PI-2620 Meta Temporal: 97.25 · SUVR − 108.68; SUVR 1.30 → 17.75 CTR, ± 3 % → 13.96 … 21.54 → straddles 17.9.
+    const means = [mean("Reference", 1), mean("MetaTemporal", 1.3), mean("Temporoparietal", 1.0), mean("MesialTemporal", 1.0), mean("Universal", 1.0)];
+    const r = centaurFromMeans(means, "PI2620", "mr");
+    expect(r.uncertainty).toBe(0.03);
+    const meta = r.rois.find((x) => x.roi === "MetaTemporal")!;
+    expect(meta.ctrRange![0]).toBeCloseTo(97.25 * 1.3 * 0.97 - 108.68, 9);
+    expect(meta.ctrRange![1]).toBeCloseTo(97.25 * 1.3 * 1.03 - 108.68, 9);
+    expect(r.flags.positivity).toBe(false);
+    expect(r.borderline.positivity).toBe(true);
+    expect(r.borderline["tp-high"]).toBe(false);
+    // Validated tracers carry no uncertainty.
+    const m = centaurFromMeans(means, "MK6240", "mr");
+    expect(m.uncertainty).toBeUndefined();
+    expect(m.rois[0].ctrRange).toBeUndefined();
+    expect(m.borderline).toEqual({});
+  });
 });
