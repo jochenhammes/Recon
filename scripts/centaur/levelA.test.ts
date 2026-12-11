@@ -10,6 +10,7 @@
  * - CENTAUR_VARIANTS: comma-separated of affine, affine-gm, affine-seg, warp, warp-gm, warp-seg, segwarp, segwarp-seg
  *   (default affine,affine-gm); "warp": DCT warp on T1 intensities; "segwarp": DCT warp on tissue contrast (FastSurfer
  *   GM/WM against the template's GM/WM probabilities, regularization SEGWARP_REG, default 1);
+ *   "app": the app's MR route in one call (`centaurMrRoute`, incl. Level-B link; suvr_app column = SUVR after the link);
  *   "-gm": template GM + WM; "-seg": the subject's own FastSurferVINN tissue mask (needs onnxruntime-node, see
  *   scripts/normative/README.md; labels cached in $CENTAUR_DATA/seg/<id>.labels.gz).
  * - CENTAUR_MEASURES: comma-separated measurements per variant, from one normalization (default grid): "grid" ROI means
@@ -31,7 +32,8 @@ import { tissueContrastFromLabels, tissueContrastTemplate, tissueFromLabels } fr
 import { env, loadOrt, viewOpener } from "../normative/common";
 import { describe, expect, it } from "vitest";
 import { worldToVoxelTransform } from "../../src/core/geometry";
-import { resampleInto } from "../../src/resample/resample";
+import { type TargetGrid, resampleInto } from "../../src/resample/resample";
+import { centaurMrRoute } from "../../src/centaur/mrRoute";
 import { Volume3D } from "../../src/viewer/volume";
 import { parseNifti1 } from "../../src/viewer/volumeLoader";
 import { STANDARD_EQUATIONS, type Tracer, ctrFromSuvr } from "../../src/centaur/centaur";
@@ -74,12 +76,12 @@ let openView: ReturnType<typeof viewOpener> | undefined;
  * $CENTAUR_DATA/seg/<id>.labels.gz (int16). Older caches (<id>.tissue.gz, binary tissue only) are used when `needLabels`
  * is false.
  */
-async function subjectSeg(id: string, t1: Volume3D, needLabels: boolean): Promise<{ tissue: Volume3D; contrast?: Volume3D }> {
+async function subjectSeg(id: string, t1: Volume3D, needLabels: boolean): Promise<{ tissue: Volume3D; contrast?: Volume3D; labels?: Int16Array; grid: TargetGrid }> {
   const conf = conformT1(t1);
   const labelsCache = `${DATA}/seg/${id}.labels.gz`, tissueCache = `${DATA}/seg/${id}.tissue.gz`;
   if (!existsSync(labelsCache) && !needLabels && existsSync(tissueCache)) {
     const bin = new Uint8Array(gunzipSync(readFileSync(tissueCache)));
-    return { tissue: tissueFromLabels(Array.from(bin, (v) => (v ? 2 : 0)), conf.grid) };
+    return { tissue: tissueFromLabels(Array.from(bin, (v) => (v ? 2 : 0)), conf.grid), grid: conf.grid };
   }
   let labels: Int16Array;
   if (existsSync(labelsCache)) {
@@ -93,7 +95,7 @@ async function subjectSeg(id: string, t1: Volume3D, needLabels: boolean): Promis
     writeFileSync(labelsCache, gzipSync(new Uint8Array(labels.buffer, labels.byteOffset, labels.byteLength)));
     console.log(`segmented ${id} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
   }
-  return { tissue: tissueFromLabels(labels, conf.grid), contrast: tissueContrastFromLabels(labels, conf.grid) };
+  return { tissue: tissueFromLabels(labels, conf.grid), contrast: tissueContrastFromLabels(labels, conf.grid), labels, grid: conf.grid };
 }
 
 /** Tissue mask (conformed grid) on another grid of the same world, linear + ≥ 0.5. */
@@ -111,7 +113,8 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
     // Template GM + WM (1 mm) onto the 2 mm template grid.
     const grid = { nx: template.nx, ny: template.ny, nz: template.nz, geometry: template.geometry };
     const onGrid = (v: Volume3D) => resampleInto(v, worldToVoxelTransform(v.geometry), grid, "linear");
-    const gmT = onGrid(tpl("MNI152NLin2009cAsym_res-01_label-GM_probseg.nii.gz")), wmT = onGrid(tpl("MNI152NLin2009cAsym_res-01_label-WM_probseg.nii.gz"));
+    const gm1 = tpl("MNI152NLin2009cAsym_res-01_label-GM_probseg.nii.gz"), wm1 = tpl("MNI152NLin2009cAsym_res-01_label-WM_probseg.nii.gz");
+    const gmT = onGrid(gm1), wmT = onGrid(wm1);
     const gate = parenchymaMask(gmT, wmT);
     const tissueTemplate = new Volume3D(tissueContrastTemplate(gmT, wmT), template.nz, template.ny, template.nx, [template.geometry.spacing[2], template.geometry.spacing[1], template.geometry.spacing[0]], template.geometry);
 
@@ -139,11 +142,22 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR Level 
         continue;
       }
       const petV = nii(pet), t1V = nii(t1);
-      const needSeg = VARIANTS.some((v) => v.endsWith("-seg") || v.startsWith("segwarp")) || MEASURES.some((m) => m.startsWith("native"));
-      const seg = needSeg ? await subjectSeg(s.SubjectID, t1V, VARIANTS.some((v) => v.startsWith("segwarp"))) : undefined;
+      const needSeg = VARIANTS.some((v) => v.endsWith("-seg") || v.startsWith("segwarp") || v === "app") || MEASURES.some((m) => m.startsWith("native"));
+      const seg = needSeg ? await subjectSeg(s.SubjectID, t1V, VARIANTS.some((v) => v.startsWith("segwarp") || v === "app")) : undefined;
       for (const variant of VARIANTS) {
         if (done(s.SubjectID, variant)) continue;
         const t0 = performance.now();
+        if (variant === "app") {
+          // The app's MR route as one call (src/centaur/mrRoute.ts), incl. the Level-B link where the tracer has one.
+          const app = centaurMrRoute({ pet: petV, t1: t1V, labels: seg!.labels!, labelGrid: seg!.grid, template, templateMask: brain, gm: gm1, wm: wm1, rois, tracer: TRACER });
+          const sec = (performance.now() - t0) / 1000;
+          for (const r of app.result.rois) {
+            const suvrStd = Number(s[`${CSV_ROI[r.roi]}_SUVR`]);
+            rows.push(["app", s.SubjectID, r.roi, r.suvrStd.toFixed(5), suvrStd.toFixed(5), r.ctr.toFixed(3), ctrFromSuvr(suvrStd, eqs[r.roi]).toFixed(3), sec.toFixed(1)].join(","));
+          }
+          console.log(`app ${s.SubjectID}: Meta CTR ${app.result.rois.find((r) => r.roi === "MetaTemporal")!.ctr.toFixed(1)} (${sec.toFixed(0)} s)`);
+          continue;
+        }
         const out = runCentaurPipeline({
           pet: petV,
           coregPet: COREG_FWHM ? new Volume3D(gaussianSmooth(petV, COREG_FWHM), petV.nz, petV.ny, petV.nx, petV.voxelSpacingMm, petV.geometry) : undefined,
