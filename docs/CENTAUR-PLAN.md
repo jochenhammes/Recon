@@ -99,6 +99,9 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   auf 7 mm geglättetem PET geschätzt (FTP: Steigungen 1,005–1,026, 4 von 5 ROIs Level A). Getestet und verworfen:
   PET-Glättung vor der Messung (schadet MK-6240), Messung auf dem T1-Raster, Gewebemaske ±1 Voxel, Referenz mit
   Gewebeschnitt.
+  - Kontrolle MK-6240 mit dieser Methode (n = 50): Universal 1,009 / +0,8, Meta 0,986 / +1,1, Mesial 0,988 / +0,5,
+    Temporoparietal 1,000 / +1,0, Frontal 1,011 / +1,1 (Steigung / Achsenabschnitt in CTR, R² ≥ 0,994) – Level A in
+    allen 5 ROIs.
   - Freigabe je Tracer (`MR_VALIDATION`): MK-6240 Level A; FTP Level B (`src/centaur/calibrations.ts`, Leave-one-out
     in CTR: Steigung 0,985–0,996, R² ≥ 0,985); PI-2620 freigegeben, aber **nicht validiert** (nur Gleichungen aus dem
     Paper, Ergebnis ohne Level); RO948 und GTP1 nicht freigegeben.
