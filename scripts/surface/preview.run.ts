@@ -1,6 +1,7 @@
 /**
  * Preview images of the cortex surface asset (software rasteriser, no GPU): WORK_DIR/preview.png with lateral,
- * medial, dorsal and frontal views of the chosen surfaces, shaded by sulcal depth, optionally coloured by DKT label.
+ * medial, dorsal and frontal views of the chosen surfaces, shaded by sulcal depth, optionally coloured by DKT label
+ * or by a projected volume (PROJECT=<NIfTI or .mni.bin.gz>, PROJECT_MODE=mean|max|…, RANGE=lo,hi; "hot" colours).
  *
  *   npx vitest run --config scripts/surface/vitest.config.ts preview
  *   SURFACES=pial,inflated PREVIEW_COLOR=labels npx vitest run --config scripts/surface/vitest.config.ts preview
@@ -9,8 +10,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync, gunzipSync } from "node:zlib";
 import { it } from "vitest";
+import { type SampledVolume, type ProjectionMode, projectToSurface, sampledVolume } from "../../src/surface/project";
 import { decodeSurfaceAsset, enclosedVolume, type Hemisphere, type SurfaceName, vertexNormals } from "../../src/surface/mesh";
-import { env, ROOT } from "../normative/common";
+import { env, loadTemplate, readNifti, ROOT } from "../normative/common";
 import { SURFACE_WORK } from "./common";
 
 type View = { name: string; dir: [number, number, number]; up: [number, number, number]; hemis: ("left" | "right")[] };
@@ -31,7 +33,24 @@ function labelColor(l: number): [number, number, number] {
   return [0.35 + 0.6 * ((h & 255) / 255), 0.35 + 0.6 * (((h >> 8) & 255) / 255), 0.35 + 0.6 * (((h >> 16) & 255) / 255)];
 }
 
-function render(hemis: Hemisphere[], surface: SurfaceName, view: View, size: number, byLabel: boolean, offsetInflated: boolean): Float32Array {
+/** "hot" colour table: black → red → yellow → white. */
+function hot(t: number): [number, number, number] {
+  const x = Math.min(1, Math.max(0, t));
+  return [Math.min(1, 3 * x), Math.min(1, Math.max(0, 3 * x - 1)), Math.min(1, Math.max(0, 3 * x - 2))];
+}
+
+/** Volume to project: a NIfTI, or a <id>.mni.bin.gz of scripts/normative (values inside the 2 mm template mask). */
+function projectionVolume(path: string): SampledVolume {
+  if (!path.endsWith(".mni.bin.gz")) return sampledVolume(readNifti(path));
+  const tpl = loadTemplate();
+  const buf = gunzipSync(readFileSync(path));
+  const data = new Float32Array(tpl.t1.data.length).fill(NaN);
+  let q = 0;
+  for (let i = 0; i < data.length; i++) if (tpl.mask[i]) data[i] = buf.readFloatLE(4 * q++);
+  return sampledVolume(tpl.t1.withData(data));
+}
+
+function render(hemis: Hemisphere[], surface: SurfaceName, view: View, size: number, byLabel: boolean, offsetInflated: boolean, values?: Map<string, Float32Array>, range: [number, number] = [0, 1]): Float32Array {
   const img = new Float32Array(3 * size * size).fill(1);
   const zbuf = new Float32Array(size * size).fill(-Infinity);
   const d = view.dir, u = view.up;
@@ -66,7 +85,9 @@ function render(hemis: Hemisphere[], surface: SurfaceName, view: View, size: num
       sy[v] = size / 2 - s * (y - cy);
       sz[v] = z;
       const shade = 0.25 + 0.75 * Math.max(0, (n[3 * v] * light[0] + n[3 * v + 1] * light[1] + n[3 * v + 2] * light[2]) / ll);
-      const base: [number, number, number] = byLabel ? labelColor(h.labels[v]) : h.depth[v] > 0 ? [0.45, 0.45, 0.45] : [0.75, 0.75, 0.75];
+      const val = values?.get(h.name)?.[v];
+      const base: [number, number, number] =
+        val !== undefined && Number.isFinite(val) ? hot((val - range[0]) / (range[1] - range[0])) : byLabel ? labelColor(h.labels[v]) : h.depth[v] > 0 ? [0.45, 0.45, 0.45] : [0.75, 0.75, 0.75];
       for (let k = 0; k < 3; k++) col[3 * v + k] = base[k] * shade;
     }
     const t = h.triangles;
@@ -142,15 +163,25 @@ it("preview", () => {
   const surfaces = env("SURFACES", "white,pial,inflated").split(",") as SurfaceName[];
   const byLabel = env("PREVIEW_COLOR") === "labels";
   const size = Number(env("SIZE", "300"));
+  let values: Map<string, Float32Array> | undefined;
+  const range = env("RANGE", "0,1").split(",").map(Number) as [number, number];
+  if (env("PROJECT")) {
+    const vals = projectToSurface(asset, projectionVolume(env("PROJECT")), { mode: env("PROJECT_MODE", "mean") as ProjectionMode });
+    values = new Map(asset.hemispheres.map((h, i) => [h.name, vals[i]]));
+    for (const [n, v] of values) {
+      const f = [...v].filter(Number.isFinite).sort((a, b) => a - b);
+      console.log(`${n}: ${f.length}/${v.length} vertices with values, median ${f[f.length >> 1]?.toFixed(2)}, 5–95 % ${f[Math.floor(0.05 * f.length)]?.toFixed(2)}–${f[Math.floor(0.95 * f.length)]?.toFixed(2)}`);
+    }
+  }
   const W = size * VIEWS.length, H = size * surfaces.length;
   const out = new Float32Array(3 * W * H);
   surfaces.forEach((s, row) =>
     VIEWS.forEach((v, col) => {
-      const img = render(asset.hemispheres, s, v, size, byLabel, true);
+      const img = render(asset.hemispheres, s, v, size, byLabel, true, values, range);
       for (let y = 0; y < size; y++) out.set(img.subarray(3 * size * y, 3 * size * (y + 1)), 3 * (W * (row * size + y) + col * size));
     }),
   );
-  const path = join(SURFACE_WORK, byLabel ? "preview-labels.png" : "preview.png");
+  const path = join(SURFACE_WORK, values ? "preview-projection.png" : byLabel ? "preview-labels.png" : "preview.png");
   writeFileSync(path, png(out, W, H));
   console.log(`${path}: rows ${surfaces.join(", ")}; columns ${VIEWS.map((v) => v.name).join(", ")}`);
 });
