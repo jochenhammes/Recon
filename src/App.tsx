@@ -2491,9 +2491,13 @@ function App() {
   function centaurTracerOf(petId: string): Tracer | null {
     const e = byId(petId);
     const src = e ? unitSource(e.dataset) : undefined;
-    if (src?.kind !== "dicom") return null;
-    const w = acquisitionWindow(src.files[0].dataSet);
-    return "reason" in w ? null : tracerFromName(w.tracerName);
+    if (src?.kind === "dicom") {
+      const w = acquisitionWindow(src.files[0].dataSet);
+      const named = "reason" in w ? null : tracerFromName(w.tracerName);
+      if (named) return named;
+    }
+    // NIfTI and friends: the file name often names the tracer (e.g. "…_MK6240.nii").
+    return e ? tracerFromName(e.dataset.displayName) : null;
   }
 
   /**
@@ -4050,6 +4054,8 @@ function App() {
   );
 
   const thicknessT1s = subjectCandidates.filter((e) => datasetModality(e.dataset) === "MR");
+  /** PET candidates for CenTauR: everything but MR – NIfTI files often carry no modality. */
+  const centaurPets = subjectCandidates.filter((e) => datasetModality(e.dataset) !== "MR");
   const suvrTab = (
     <>
       <CentiloidPanel
@@ -4091,8 +4097,8 @@ function App() {
       <CentaurPanel
         roisLoaded={centaurRois ? tx("ROIs geladen: {v}", { v: Object.keys(centaurRois.volumes).map((k) => tx(ROI_LABELS[k as keyof typeof ROI_LABELS])).join(", ") }) : null}
         onLoadRois={(f) => void loadCentaurRois(f)}
-        pets={subjectCandidates.filter((e) => datasetModality(e.dataset) === "PT").map((e) => ({ id: e.id, label: entryLabel(e) }))}
-        defaultPetId={subjectCandidates.find((e) => datasetModality(e.dataset) === "PT")?.id ?? null}
+        pets={centaurPets.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        defaultPetId={(centaurPets.find((e) => datasetModality(e.dataset) === "PT") ?? centaurPets.find((e) => centaurTracerOf(e.id)) ?? centaurPets[0])?.id ?? null}
         t1s={thicknessT1s.map((e) => ({ id: e.id, label: entryLabel(e) }))}
         defaultT1Id={thicknessT1s.find((e) => /t1|mprage|spgr|bravo|tfe/i.test(e.dataset.displayName))?.id ?? thicknessT1s[0]?.id ?? null}
         guessTracer={centaurTracerOf}
