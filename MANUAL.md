@@ -390,6 +390,18 @@ atlasbasiert auswerten oder im Standardraum speichern.
 3. *Erneut übertragen / Auswahl*: andere Interpolation oder einzelne Datensätze – ältere Kopien werden ersetzt.
 4. **SPM/CAT12** (Karte aufklappen): ein in SPM/CAT12 berechnetes Verformungsfeld `y_*.nii` laden (statt selbst zu normalisieren) bzw.
    die App-Normalisierung als `y_*.nii` speichern.
+   In derselben Karte gibt es die **affine Matrix im FSL-Format** (FLIRT `.mat`):
+   - *Matrix speichern* → `<Subjekt>2standard.mat` (Subjekt → Standardraum), *Inverse Matrix speichern* →
+     `standard2<Subjekt>.mat` (Standardraum → Subjekt). Konvention wie FLIRT: Eingabebild ist das Subjekt in seinem
+     ursprünglichen Raster, Referenz ist ein in der App im Standardraum exportierter Datensatz (Raster der Normalisierung,
+     die Statuszeile nennt Matrix und Voxelgröße). Anwendung z. B. mit
+     `flirt -in t1.nii -ref t1_mni.nii -applyxfm -init t12standard.mat -out t1_in_mni.nii`.
+   - Bei einer nichtlinearen Normalisierung enthält die Matrix nur den **affinen Anteil** (bei importierten `y_`-Feldern den
+     daraus angepassten affinen Anteil); die vollständige Transformation steckt in `y_*.nii` bzw. `iy_*.nii`.
+   - *FSL-Matrix laden*: eine FLIRT-Matrix Subjekt → gewählte Vorlage wird als affine Normalisierung des gewählten Subjekts
+     übernommen und das Subjekt in den Standardraum übertragen. Dateien `standard2…`/`…2highres` usw. bzw. Matrizen, die nur
+     umgekehrt plausibel sind, werden als Gegenrichtung erkannt und invertiert. Die Matrix muss für genau diese
+     Bildraster berechnet sein (Subjekt wie geladen, Referenz wie die gewählte Vorlage).
 
 ### 6.3 Zurück in den Patientenraum
 

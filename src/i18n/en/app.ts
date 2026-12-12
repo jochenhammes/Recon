@@ -274,4 +274,11 @@ export const app: Record<string, string> = {
   "1/4 PET → CT coregistrieren …": "1/4 Coregistering PET → CT …",
   "2/4 CT → MNI (affin, CT-Vorlage) …": "2/4 CT → MNI (affine, CT template) …",
   "CT-Pipeline (affin, nicht validiert)": "CT pipeline (affine, not validated)",
+  "Inverse Matrix gespeichert (Standardraum → „{displayName}“).": "Inverse matrix saved (standard space → “{displayName}”).",
+  "Matrix gespeichert („{displayName}“ → Standardraum).": "Matrix saved (“{displayName}” → standard space).",
+  " Referenzraster {nx} × {ny} × {nz}, {v} mm.": " Reference grid {nx} × {ny} × {nz}, {v} mm.",
+  " Nur der affine Anteil – der nichtlineare Teil steckt in y_/iy_.": " Affine part only – the nonlinear part is in y_/iy_.",
+  "{name}: FSL-Matrix als affine Normalisierung von „{displayName}“ auf {template} übernommen.": "{name}: FSL matrix used as affine normalization of “{displayName}” to {template}.",
+  " Als Gegenrichtung (Standardraum → Subjekt) gelesen und invertiert.": " Read as the reverse direction (standard space → subject) and inverted.",
+  "FSL-Matrix nicht lesbar: {v}": "FSL matrix not readable: {v}",
 };

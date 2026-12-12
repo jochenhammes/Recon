@@ -417,7 +417,6 @@ export const ui: Record<string, string> = {
   "Rückgängig": "Undo",
   "SD-Karte der Vergleichskohorte": "SD map of the comparison cohort",
   "SPECT-Projektionen (DICOM NM)": "SPECT projections (DICOM NM)",
-  "SPM / CAT12-Verformungsfeld": "SPM / CAT12 deformation field",
   "SUV (Körpergewicht)": "SUV (body weight)",
   "SUV 1 ≙ {v} Bq/ml · Körpergewicht {v2} kg · ": "SUV 1 ≙ {v} Bq/ml · body weight {v2} kg · ",
   "SUV nicht verfügbar": "SUV not available",
@@ -763,4 +762,10 @@ export const ui: Record<string, string> = {
   "← → blättern, Enter bestätigen, Entf verwerfen; Klick auf einen Wert zeigt die Läsion in diesem Zeitpunkt. Gezählt werden nur bestätigte Läsionen.": "← → browse, Enter confirms, Del rejects; clicking a value shows the lesion at that time point. Only confirmed lesions are counted.",
   "Bericht als CSV": "Report as CSV",
   "Leber: {a} × Mittel + {b} × SD": "Liver: {a} × mean + {b} × SD",
+  "Verformungsfeld und Matrix (SPM / CAT12 / FSL)": "Deformation field and matrix (SPM / CAT12 / FSL)",
+  "Die affine Matrix der Normalisierung lässt sich als FSL-FLIRT-Datei {c}.mat{/c} speichern (Subjekt → Standardraum) und invertiert (Standardraum → Subjekt), z. B. für {c}flirt -applyxfm -init{/c}. Eingabebild ist das Subjekt, Referenz ein im Standardraum exportierter Datensatz (gleiches Raster). Bei nichtlinearer Normalisierung enthält die Matrix nur den affinen Anteil. Eine geladene FLIRT-Matrix (Subjekt → gewählte Vorlage) wird als affine Normalisierung übernommen.": "The affine matrix of the normalization can be saved as an FSL FLIRT file {c}.mat{/c} (subject → standard space) and inverted (standard space → subject), e.g. for {c}flirt -applyxfm -init{/c}. The input image is the subject, the reference a dataset exported in standard space (same grid). For a nonlinear normalization the matrix holds only the affine part. A loaded FLIRT matrix (subject → chosen template) is used as affine normalization.",
+  "Affine Matrix im FSL-Format (FLIRT .mat):": "Affine matrix in FSL format (FLIRT .mat):",
+  "Matrix speichern": "Save matrix",
+  "Inverse Matrix speichern": "Save inverse matrix",
+  "FSL-Matrix laden": "Load FSL matrix",
 };
