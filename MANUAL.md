@@ -422,6 +422,11 @@ IMCALC-Ergebnisse oder einen Atlas zur Kontrolle der VOI-Lage.
 4. *In den Patientenraum übertragen*: neue Datensätze `… · Patient (Ziel)`; die Ansicht wechselt in den Patientenraum
    (Zielraster als Basis).
 
+- Als Quelle gelten in die MNI-Vorlage übertragene oder dort berechnete Datensätze, Vorlagen, Atlanten aus dem
+  Katalog, **eigene Atlanten** aus der Atlas-Karte und die **Centiloid-VOIs** (*VOIs anzeigen* bzw.
+  *VOIs in den Patientenraum …* in der Centiloid-Karte). Die Centiloid-VOIs liegen auf dem Raster der SPM-Vorlage
+  avg152T1 und eigene Atlanten in ihrer MNI-Variante – beide nahe an, aber nicht identisch mit MNI152 2009c;
+  Abweichungen von wenigen Millimetern sind möglich.
 - Labelbilder werden mit nächstem Nachbarn übertragen, dynamische Serien Frame für Frame. Karten mit leeren Voxeln
   (z-Karten außerhalb des Kortex) werden nur über definierte Voxel interpoliert.
 - Voxel ohne Umkehrabbildung (außerhalb der Vorlage, gefaltete Bereiche) bleiben leer. Die Karte zeigt deren Anteil und
@@ -501,7 +506,9 @@ Bereich **SUVR & Centiloid** (Leiste: *SUVR & Centiloid*), Karte **Centiloid**.
    der Einfachheit halber nur die fünf NIfTI-Dateien aus `nifti/2mm` auswählen (`voi_ctx`, `voi_WhlCbl`,
    `voi_CerebGry`, `voi_WhlCblBrnStm`, `voi_Pons`, alle auf einmal); die ZIP-Datei selbst geht auch. Die VOIs werden
    wegen der GAAIN-Nutzungsbedingungen nicht mitgeliefert.
-   *VOIs anzeigen* blendet sie als Labels ein.
+   *VOIs anzeigen* blendet sie als Labels ein (im Standardraum). *VOIs in den Patientenraum …* öffnet die Karte
+   „3 · Zurück in den Patientenraum“ (Abschnitt 6.3) mit den VOIs als Quelle – zur Kontrolle der VOI-Lage auf dem
+   eigenen T1 oder PET.
 2. **Kalibrierung** wählen:
    - *Florbetaben – Recon-Studio-Pipeline (GAAIN-kalibriert)* bzw. *PiB – Recon-Studio-Pipeline* für die automatische
      MRT-Pipeline der App (Standard),

@@ -20,6 +20,8 @@ export interface CentiloidPanelProps {
   voisLoaded: string | null;
   onLoadVois: (files: File[]) => void;
   onShowVois: () => void;
+  /** VOIs as label dataset, preselected for the back transformation into the patient space. */
+  onVoisToPatient: () => void;
   /** PET datasets; `source` says whether they (or a copy) are already in MNI space (src/centiloid/source.ts). */
   pets: (Option & { source: CentiloidSource["kind"]; copyLabel?: string })[];
   defaultPetId: string | null;
@@ -98,6 +100,11 @@ export function CentiloidPanel(props: CentiloidPanelProps) {
         {props.voisLoaded && (
           <button className="secondary-btn" onClick={props.onShowVois}>
             {t("VOIs anzeigen")}
+          </button>
+        )}
+        {props.voisLoaded && (
+          <button className="secondary-btn" onClick={props.onVoisToPatient} title={t("Öffnet „3 · Zurück in den Patientenraum“ mit den VOIs als Quelle (z. B. zur Kontrolle der VOI-Lage auf dem T1 oder PET).")}>
+            {t("VOIs in den Patientenraum …")}
           </button>
         )}
       </div>
