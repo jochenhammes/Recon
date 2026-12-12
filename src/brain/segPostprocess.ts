@@ -44,33 +44,35 @@ function largestCentroid(seg: Int16Array, label: number): [number, number, numbe
 
 /**
  * Separable Gaussian (σ in voxels, kernel truncated at 4σ, edge voxels repeated, as in scipy/skimage with
- * mode "nearest"). Works in place on a Float32Array of 256³.
+ * mode "nearest"). Works in place; dims default to the conformed 256³ grid.
  */
-export function gaussian3d(data: Float32Array, sigma: number): Float32Array {
+export function gaussian3d(data: Float32Array, sigma: number, dims: [number, number, number] = [N, N, N]): Float32Array {
   const r = Math.ceil(4 * sigma);
   const kern = new Float64Array(2 * r + 1);
   let ks = 0;
   for (let t = -r; t <= r; t++) ks += kern[t + r] = Math.exp(-(t * t) / (2 * sigma * sigma));
   for (let t = 0; t < kern.length; t++) kern[t] /= ks;
-  const line = new Float64Array(N);
-  const strides = [1, N, N * N];
+  const line = new Float64Array(Math.max(...dims));
+  const strides = [1, dims[0], dims[0] * dims[1]];
   for (let axis = 0; axis < 3; axis++) {
     const st = strides[axis];
+    const L = dims[axis];
     const [sa, sb] = strides.filter((_, a) => a !== axis);
-    for (let a = 0; a < N; a++)
-      for (let b = 0; b < N; b++) {
+    const [na, nb] = dims.filter((_, a) => a !== axis);
+    for (let a = 0; a < na; a++)
+      for (let b = 0; b < nb; b++) {
         const base = a * sa + b * sb;
         let any = false;
-        for (let t = 0; t < N; t++) {
+        for (let t = 0; t < L; t++) {
           line[t] = data[base + t * st];
           if (line[t] !== 0) any = true;
         }
         if (!any) continue;
-        for (let t = 0; t < N; t++) {
+        for (let t = 0; t < L; t++) {
           let s = 0;
           for (let q = -r; q <= r; q++) {
             const u = t + q;
-            s += kern[q + r] * line[u < 0 ? 0 : u >= N ? N - 1 : u];
+            s += kern[q + r] * line[u < 0 ? 0 : u >= L ? L - 1 : u];
           }
           data[base + t * st] = s;
         }

@@ -11,7 +11,7 @@
  * positions by trilinear interpolation of that smooth residual (as `resampleField` does forwards).
  */
 import { type Vec3, voxelToWorld, worldToVoxelTransform } from "../core/geometry";
-import { type Mat4, applyMat4, invert4, multiply4 } from "../core/transform";
+import { type Mat4, applyMat4, invert4 } from "../core/transform";
 import type { TargetGrid } from "../resample/resample";
 import type { Normalization } from "./model";
 
@@ -270,49 +270,60 @@ export function invertNormalization(n: Normalization, options: InverseOptions = 
 export function inversePositions(inv: InverseField, target: TargetGrid, targetToSubject: Mat4, onProgress?: (fraction: number) => void): Float32Array {
   const { nx, ny, nz } = target;
   const out = new Float32Array(nx * ny * nz * 3);
-  const g = inv.grid;
-  const hw = worldToVoxelTransform(g.geometry);
-  const r = inv.residual;
-  // target voxel → subject world → helper-grid index and template affine estimate, all affine in (i, j, k)
+  const at = inverseSampler(inv);
   const T = targetToSubject;
-  const toSubj = (i: number, j: number, k: number) => applyMat4(T, voxelToWorld(target.geometry, i, j, k));
-  const M = multiply4(inv.affine, T);
   let o = 0;
   for (let k = 0; k < nz; k++) {
     for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++, o += 3) {
-        const p = toSubj(i, j, k);
-        const a = applyMat4(M, voxelToWorld(target.geometry, i, j, k));
-        const hx = hw.m[0] * (p[0] - hw.origin[0]) + hw.m[1] * (p[1] - hw.origin[1]) + hw.m[2] * (p[2] - hw.origin[2]);
-        const hy = hw.m[3] * (p[0] - hw.origin[0]) + hw.m[4] * (p[1] - hw.origin[1]) + hw.m[5] * (p[2] - hw.origin[2]);
-        const hz = hw.m[6] * (p[0] - hw.origin[0]) + hw.m[7] * (p[1] - hw.origin[1]) + hw.m[8] * (p[2] - hw.origin[2]);
-        if (!(hx >= 0 && hy >= 0 && hz >= 0 && hx <= g.nx - 1 && hy <= g.ny - 1 && hz <= g.nz - 1)) {
-          out[o] = out[o + 1] = out[o + 2] = NaN;
-          continue;
-        }
-        const x0 = Math.min(Math.floor(hx), g.nx - 2), y0 = Math.min(Math.floor(hy), g.ny - 2), z0 = Math.min(Math.floor(hz), g.nz - 2);
-        const fx = hx - x0, fy = hy - y0, fz = hz - z0;
-        // weighted mean over the valid corners (a missing corner only at the edge of the inverse's domain)
-        let w = 0, sx = 0, sy = 0, sz = 0;
-        for (let c = 0; c < 8; c++) {
-          const dx = c & 1, dy = (c >> 1) & 1, dz = (c >> 2) & 1;
-          const q = 3 * (((z0 + dz) * g.ny + (y0 + dy)) * g.nx + (x0 + dx));
-          if (Number.isNaN(r[q])) continue;
-          const wc = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
-          w += wc;
-          sx += wc * r[q];
-          sy += wc * r[q + 1];
-          sz += wc * r[q + 2];
-        }
-        if (w < 0.5) {
-          out[o] = out[o + 1] = out[o + 2] = NaN;
-          continue;
-        }
-        out[o] = a[0] + sx / w;
-        out[o + 1] = a[1] + sy / w;
-        out[o + 2] = a[2] + sz / w;
-      }
+      for (let i = 0; i < nx; i++, o += 3) at(applyMat4(T, voxelToWorld(target.geometry, i, j, k)), out, o);
     onProgress?.((k + 1) / nz);
   }
   return out;
+}
+
+/** Template positions for explicit subject points (xyz interleaved, subject native world); NaN without inverse. */
+export function inverseAtPoints(inv: InverseField, points: Float32Array): Float32Array {
+  const out = new Float32Array(points.length);
+  const at = inverseSampler(inv);
+  for (let o = 0; o < points.length; o += 3) at([points[o], points[o + 1], points[o + 2]], out, o);
+  return out;
+}
+
+/** Evaluates the inverse at a subject point p: affine estimate plus the trilinear residual of the helper grid. */
+function inverseSampler(inv: InverseField) {
+  const g = inv.grid;
+  const hw = worldToVoxelTransform(g.geometry);
+  const r = inv.residual;
+  const A = inv.affine;
+  return (p: Vec3, out: Float32Array, o: number) => {
+    const hx = hw.m[0] * (p[0] - hw.origin[0]) + hw.m[1] * (p[1] - hw.origin[1]) + hw.m[2] * (p[2] - hw.origin[2]);
+    const hy = hw.m[3] * (p[0] - hw.origin[0]) + hw.m[4] * (p[1] - hw.origin[1]) + hw.m[5] * (p[2] - hw.origin[2]);
+    const hz = hw.m[6] * (p[0] - hw.origin[0]) + hw.m[7] * (p[1] - hw.origin[1]) + hw.m[8] * (p[2] - hw.origin[2]);
+    if (!(hx >= 0 && hy >= 0 && hz >= 0 && hx <= g.nx - 1 && hy <= g.ny - 1 && hz <= g.nz - 1)) {
+      out[o] = out[o + 1] = out[o + 2] = NaN;
+      return;
+    }
+    const x0 = Math.min(Math.floor(hx), g.nx - 2), y0 = Math.min(Math.floor(hy), g.ny - 2), z0 = Math.min(Math.floor(hz), g.nz - 2);
+    const fx = hx - x0, fy = hy - y0, fz = hz - z0;
+    // weighted mean over the valid corners (a missing corner only at the edge of the inverse's domain)
+    let w = 0, sx = 0, sy = 0, sz = 0;
+    for (let c = 0; c < 8; c++) {
+      const dx = c & 1, dy = (c >> 1) & 1, dz = (c >> 2) & 1;
+      const q = 3 * (((z0 + dz) * g.ny + (y0 + dy)) * g.nx + (x0 + dx));
+      if (Number.isNaN(r[q])) continue;
+      const wc = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
+      w += wc;
+      sx += wc * r[q];
+      sy += wc * r[q + 1];
+      sz += wc * r[q + 2];
+    }
+    if (w < 0.5) {
+      out[o] = out[o + 1] = out[o + 2] = NaN;
+      return;
+    }
+    const a = applyMat4(A, p);
+    out[o] = a[0] + sx / w;
+    out[o + 1] = a[1] + sy / w;
+    out[o + 2] = a[2] + sz / w;
+  };
 }

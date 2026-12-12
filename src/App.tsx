@@ -34,7 +34,7 @@ import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
 import { brainLabelMap } from "./brain/brainSeg";
-import { runThickness, runThicknessTransfer } from "./thickness/runThickness";
+import { runThickness, runThicknessNativeZ, runThicknessTransfer } from "./thickness/runThickness";
 import { THICKNESS_NORMALIZATION } from "./thickness/mniTransfer";
 import { loadThicknessNorms, normVolumes, type ThicknessNormModel, type ThicknessNorms, THICKNESS_NORM_BASE } from "./thickness/normMaps";
 import { covariatesFromDicom, profileText, thicknessTable, zMap } from "./thickness/report";
@@ -2783,7 +2783,7 @@ function App() {
           derivedFrom: { name, source: { kind: "reconstruction" }, space: n.templateName, normalization: n.kind, normalizationKey: normKey(n) },
           ...extra,
         });
-        const created: Entry[] = [];
+        const created: (Entry & { followsId?: string })[] = [];
         const add = (d: LoadedDataset, display: LayerDisplay) => {
           const id = `ds${nextEntryId++}`;
           created.push({ id, dataset: d, display, matrix: IDENTITY_MAT4 });
@@ -2802,8 +2802,25 @@ function App() {
           add(std(nv.sd.data, tx("Kortexdicke SD ({v})", { v: prof }), { kindLabel: tx("Norm"), valueUnit: "mm" }), { window: [0, 1], lut: "hot", opacity: 0.8, visible: false });
           overlay = add(std(zMap(mniTh.thickness, nv.mean.data, nv.sd.data, mniTh.cortex), tx("Kortexdicke z ({v}) · {displayName}", { v: prof, displayName: t1.dataset.displayName }), { kindLabel: "Z", valueUnit: "z" }), { window: [-4, 4], lut: "diverging", opacity: 0.8, visible: true });
           if (cov.age < model.ageRange[0] || cov.age > model.ageRange[1]) warnings.push(tx("Das Alter liegt außerhalb des Bereichs der Normdaten – die Erwartungswerte sind extrapoliert."));
+          // the same comparison in the patient space: norm maps pulled back through the inverse deformation, z along
+          // the subject's own cortical ribbon on the conformed grid (shown with the original T1)
+          setThicknessProgress({ step: mStep, stage: tx("z-Karte im Patientenraum"), fraction: null });
+          const inv = inverseCache.current.get(n) ?? (await runInvertNormalization(n));
+          inverseCache.current.set(n, inv);
+          checkCancel();
+          const zNative = await runThicknessNativeZ(th.thickness, seg.grid, inv, nv.mean.data, nv.sd.data, { nx: tv.nx, ny: tv.ny, nz: tv.nz, geometry: tv.geometry });
+          checkCancel();
+          const zName = tx("Kortexdicke z ({v}) · Patient · {displayName}", { v: prof, displayName: t1.dataset.displayName });
+          const zDataset: LoadedDataset = {
+            ...createDataset(conformedOf(seg)(zNative), { kind: "reconstruction" }, zName),
+            kindLabel: "Z",
+            valueUnit: "z",
+            derivedFrom: { name: zName, source: { kind: "reconstruction" }, space: "nativ", label: "Z", inverseOf: normKey(n) },
+          };
+          created.push({ id: `ds${nextEntryId++}`, dataset: zDataset, display: { window: [-4, 4], lut: "diverging", opacity: 0.8, visible: true }, matrix: t1.matrix, followsId: t1.id });
         }
-        setEntries((prev) => [...prev, ...created]);
+        // patient-space results take the T1's current placement (the display may have switched to the template meanwhile)
+        setEntries((prev) => [...prev, ...created.map(({ followsId, ...c }) => ({ ...c, matrix: prev.find((x) => x.id === followsId)?.matrix ?? c.matrix }))]);
         const hide = new Set(t1StdIds);
         setOverlayIds((prev) => [...prev.filter((x) => x !== overlay && !hide.has(x)), overlay]);
         setActiveId(overlay);
@@ -3214,10 +3231,26 @@ function App() {
         const labels = !!e.dataset.atlas;
         const m: Interpolation = labels ? "nearest" : method;
         const pull = async (vol: Volume3D, progress?: (f: number) => void) => {
-          const data = await runResample(vol, w2v, positions, m, progress);
-          // no inverse there: empty (NaN) for values, background for labels
-          if (!labels) for (let v = 0; v < data.length; v++) if (Number.isNaN(positions[3 * v])) data[v] = NaN;
-          return data;
+          const src = vol.data;
+          let hasNaN = false;
+          if (!labels) for (let v = 0; v < src.length && !hasNaN; v++) hasNaN = Number.isNaN(src[v]);
+          if (!hasNaN) {
+            const data = await runResample(vol, w2v, positions, m, progress);
+            // no inverse there: empty (NaN) for values, background for labels
+            if (!labels) for (let v = 0; v < data.length; v++) if (Number.isNaN(positions[3 * v])) data[v] = NaN;
+            return data;
+          }
+          // maps with undefined voxels (e.g. z-maps outside the cortex): interpolate only over defined voxels
+          const valid = new Float32Array(src.length), filled = new Float32Array(src.length);
+          for (let v = 0; v < src.length; v++)
+            if (!Number.isNaN(src[v])) {
+              valid[v] = 1;
+              filled[v] = src[v];
+            }
+          const A = await runResample(vol.withData(filled), w2v, positions, m, progress);
+          const V = await runResample(vol.withData(valid), w2v, positions, m);
+          for (let v = 0; v < A.length; v++) A[v] = V[v] >= 0.5 && !Number.isNaN(positions[3 * v]) ? A[v] / V[v] : NaN;
+          return A;
         };
         const data = await pull(e.dataset.current, (f) => setPsStatus(`${label} ${Math.round(f * 100)} %`));
         let dynamic = e.dataset.dynamic;
