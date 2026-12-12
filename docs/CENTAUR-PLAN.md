@@ -119,6 +119,11 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   Protokoll, Zahl freigegebener Scans offen), SCAN (NACC + LONI, PI-2620 bestätigt, Herkunft der Paper-Daten), HABS-HD
   (> 675 PI-2620, DAPC-Antrag), dazu Anfrage an die Korrespondenzautoren bzw. GAAIN nach den PI-2620-Referenzwerten.
 
+- 12.12.2026: `cortical-thickness` gemergt (inverse Verformung, Rücktransformation in den Patientenraum). Typfehler
+  beim Lesen alter Projekte (einzelne `normalization`) behoben. Centiloid-MR-Pfad im Browser nachgeprüft (GAAIN-FBB-
+  Projekt, FBB 90–110 min, ganzes Kleinhirn): Y1001 −2,0 CL (veröffentlicht −1,1), 2002 8,3 (10,5), 1026 56,7 (45,2;
+  identisch vor dem Merge, bekannte Einzelabweichung), 1022 147,4 (146,8). Plan für Phase 2 präzisiert.
+
 ## Hintergrund
 
 - **Neue CenTauR-Skala (CTR).** Das alte CenTauRz von 2023 wird abgelöst.
@@ -223,12 +228,32 @@ Die Recherche war nicht systematisch: Wiley war nicht erreichbar, Kongressabstra
 
 ## Phase 2 – PET-only-Route (≈ 3–4 Tage, ersetzt C3 für Tau)
 
-- **Tau-PET-Vorlage je Tracer**, gebaut aus den MR-normalisierten Bildern:
-  - je ein Mittelbild für CU Aβ− und AD, verwendet als zwei adaptive Komponenten;
-  - mit Hirnmaske;
-  - Off-Target-Bindung niedrig gewichten: Plexus choroideus, Meningen, Basalganglien.
-- **Keine Zirkularität.** Die Vorlagen werden in 5-facher Kreuzvalidierung ohne die jeweiligen Testprobanden gebaut. Nur die Vorlage, die in der App mitgeliefert wird, entsteht aus allen Probanden; dafür braucht es die GAAIN-Freigabe.
-- **Level-B-Kalibrierung:** PET-only-SUVR → SUVRStd linear und kreuzvalidiert, danach → CTR.
+Stand 12.12.2026, nach dem Merge von `cortical-thickness` (Rücktransformation Standardraum → Patientenraum; die
+Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centiloid-MR im Browser nachgeprüft).
+
+- **Vorlagen je Tracer** aus den MR-normalisierten Bildern der validierten MR-Route (`centaurMrRoute`):
+  - PET über PET → T1 und die Verformung auf das MNI-2-mm-Raster, geteilt durch den Referenzmittelwert → SUVR-Bild
+    (lokal zwischengespeichert in `data/centaur/petonly/`, lizenzpflichtiges Derivat);
+  - Vorlage g = Mittelbild der Negativen (FTP: CU; MK-6240: Aβ−), adaptive Komponente c = Mittel der Positiven − g
+    (FTP: AD; MK-6240: Aβ+, MCI und AD), wie bei der adaptiven Amyloid-Vorlage (`estimateWarp`, `components`);
+  - Gewichtung mit der Hirnmaske; Off-Target (Plexus, Meningen, Basalganglien) nur dann eigens heruntergewichten, wenn
+    die Ergebnisse es nahelegen.
+- **Keine Zirkularität:** 5-fache Kreuzvalidierung, nach Gruppe geschichtet; Testprobanden fließen nie in ihre Vorlage
+  ein. Nur die in der App mitgelieferte Vorlage entstünde aus allen Probanden (GAAIN-Freigabe nötig, siehe Offene Punkte).
+- **Normalisierung ohne MRT**, Varianten (`scripts/centaur/petOnly.test.ts`):
+  1. `affine`: PET → g affin (NMI mit Grobsuche, dann NCC in der Hirnmaske);
+  2. `warp`: zusätzlich DCT-Verformung auf PET-Intensität gegen g;
+  3. `warp-adapt`: Verformung gegen g + a·c, a je Proband geschätzt.
+- **Messung** auf dem Vorlagenraster (es gibt kein subjekteigenes Gewebe): ROI-Mittel direkt (`grid`) und ROI ∩
+  Gewebemaske der Vorlage (GM + WM ≥ 0,5, `gm`); Referenz ungeschnitten.
+- **Bewertung** gegen SUVRStd:
+  - roh in CTR (Level-A-Kriterien, erwartet nicht erfüllt);
+  - **Level B:** PET-only-SUVR → SUVRStd linear, Leave-one-out über die Out-of-fold-Werte, dann CTR; Bericht Steigung,
+    Achsenabschnitt, R², Bias, SD und ICC je ROI; Ziel R² > 0,7 in allen ROIs, praktisch SD nahe der MR-Route
+    (3,6–6 CTR bei FTP).
+- **App** (wenn Level B erreicht): Route „PET-only“ im CenTauR-Panel mit eigener Level-B-Kalibrierung je Tracer. Die
+  Vorlagen sind GAAIN-Derivate: bis zur Freigabe nur als vom Anwender selbst erzeugte Datei ladbar (Skript erzeugt sie
+  lokal), nicht mitgeliefert.
 
 ## Phase 3 – CT-Route (≈ 2–3 Tage Code)
 

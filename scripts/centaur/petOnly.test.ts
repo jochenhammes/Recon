@@ -23,6 +23,7 @@ import { describe, expect, it } from "vitest";
 import { affineToTemplate } from "../../src/centiloid/pipeline";
 import { STANDARD_EQUATIONS, type Tracer, ctrFromSuvr } from "../../src/centaur/centaur";
 import { centaurMrRoute } from "../../src/centaur/mrRoute";
+import { parenchymaMask } from "../../src/centaur/pipeline";
 import { type CentaurRois, ROI_NAMES, type RoiName, loadRois, roiMeans } from "../../src/centaur/rois";
 import { blandAltman, iccAgreement, levelA, linearFit, parseCsv } from "../../src/centaur/validation";
 import { conformT1 } from "../../src/brain/conform";
@@ -77,6 +78,8 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
     const template = tpl("MNI152NLin2009cAsym_res-02_T1w.nii.gz");
     const brain = tpl("MNI152NLin2009cAsym_res-02_brainmask.nii.gz").data.map((v) => (v > 0.5 ? 1 : 0));
     const gm1 = tpl("MNI152NLin2009cAsym_res-01_label-GM_probseg.nii.gz"), wm1 = tpl("MNI152NLin2009cAsym_res-01_label-WM_probseg.nii.gz");
+    const gridOf = (v: Volume3D) => resampleInto(v, worldToVoxelTransform(v.geometry), { nx: template.nx, ny: template.ny, nz: template.nz, geometry: template.geometry }, "linear");
+    const tissueGate = parenchymaMask(gridOf(gm1), gridOf(wm1));
     const grid = { nx: template.nx, ny: template.ny, nz: template.nz, geometry: template.geometry };
     const spacing: [number, number, number] = [template.geometry.spacing[2], template.geometry.spacing[1], template.geometry.spacing[0]];
     const onTpl = (d: Float32Array) => new Volume3D(d, template.nz, template.ny, template.nx, spacing, template.geometry);
@@ -163,12 +166,15 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
             n = { ...n, field: w.field, kind: "nonlinear" };
           }
           const d = resampleAtPoints(pet, worldToVoxelTransform(pet.geometry), pullbackPositions(n, IDENTITY_MAT4), "linear");
-          const means = roiMeans(onTpl(d), rois);
-          const ref = means.find((m) => m.name === "Reference")!.mean;
           const sec = tAff + (performance.now() - t1) / 1000;
-          for (const roi of ROI_NAMES) rows.push([v, id, k, roi, (means.find((m) => m.name === roi)!.mean / ref).toFixed(5), Number(s[`${CSV_ROI[roi]}_SUVR`]).toFixed(5), sec.toFixed(1)].join(","));
-          const meta = means.find((m) => m.name === "MetaTemporal")!.mean / ref;
-          console.log(`${v} ${id}: Meta SUVR ${meta.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
+          // "grid": ROI means as they are; ":gm": target ROIs ∩ template tissue (GM + WM ≥ 0.5), reference uncut.
+          for (const [name, gate] of [[v, undefined], [`${v}:gm`, tissueGate]] as const) {
+            const means = roiMeans(onTpl(d), rois, gate);
+            const ref = means.find((m) => m.name === "Reference")!.mean;
+            for (const roi of ROI_NAMES) rows.push([name, id, k, roi, (means.find((m) => m.name === roi)!.mean / ref).toFixed(5), Number(s[`${CSV_ROI[roi]}_SUVR`]).toFixed(5), sec.toFixed(1)].join(","));
+            const meta = means.find((m) => m.name === "MetaTemporal")!.mean / ref;
+            console.log(`${name} ${id}: Meta SUVR ${meta.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
+          }
         }
         writeFileSync(outFile, rows.join("\n") + "\n");
       }
@@ -177,7 +183,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
     // Summary: raw PET-only CTR against the standard (Level A check) and Level B (leave-one-out linear link).
     const parsed = rows.slice(1).map((l) => l.split(","));
     const summary: string[] = ["variant,roi,n,raw_slope,raw_intercept,raw_r2,raw_levelA,raw_bias,suvr_r2,levelB_slope,levelB_intercept,levelB_r2,levelB_bias,levelB_sd,icc"];
-    for (const v of VARIANTS)
+    for (const v of VARIANTS.flatMap((x) => [x, `${x}:gm`]))
       for (const roi of ROI_NAMES) {
         const sel = parsed.filter((p) => p[0] === v && p[3] === roi);
         if (sel.length < 5) continue;
