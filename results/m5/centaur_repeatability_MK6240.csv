@@ -1,0 +1,7 @@
+tracer,route,subject,repeats,identical,max_abs_diff_repeat,max_rel_diff_misplaced,seconds_per_run
+MK6240,mr,1,3,true,0.00e+0,0.0005,65.2
+MK6240,pet,1,3,true,0.00e+0,0.0141,18.5
+MK6240,mr,30,3,true,0.00e+0,0.0005,59.2
+MK6240,pet,30,3,true,0.00e+0,0.0035,15.4
+MK6240,mr,39,3,true,0.00e+0,0.0031,58.8
+MK6240,pet,39,3,true,0.00e+0,0.0021,16.4

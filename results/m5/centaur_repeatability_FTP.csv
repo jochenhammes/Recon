@@ -1,0 +1,7 @@
+tracer,route,subject,repeats,identical,max_abs_diff_repeat,max_rel_diff_misplaced,seconds_per_run
+FTP,mr,AD01,3,true,0.00e+0,0.0003,57.9
+FTP,pet,AD01,3,true,0.00e+0,0.0003,18.5
+FTP,mr,CU05,3,true,0.00e+0,0.0015,54.5
+FTP,pet,CU05,3,true,0.00e+0,0.0003,17.4
+FTP,mr,AD03,3,true,0.00e+0,0.0026,57.1
+FTP,pet,AD03,3,true,0.00e+0,0.0009,13.6

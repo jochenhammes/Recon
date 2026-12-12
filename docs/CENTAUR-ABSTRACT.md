@@ -26,7 +26,7 @@ biological stage and tau group (Cohen's κ); all links applied leave-one-out.
 0.934–0.978 MK-6240, 0.964–0.984 FTP; ICC ≥ 0.967; SD 7.5 and 7.8 CTR in Meta Temporal). Positivity agreed in 100 %
 (MRI route, both tracers) and in 100 % / 97 % (PET-only, MK-6240 / FTP; κ 1.00 / 0.94); biological stage in 94–97 %
 (κ 0.92–0.95). A nonlinear warp driven by PET intensity degraded PET-only results (R² down to 0.81). Repeated runs
-were bit-identical; starts misplaced by 15 mm and 8° changed SUVRs by < 0.1 %. Run times in the browser: ~18 min
+were bit-identical; starts misplaced by 15 mm and 8° changed SUVRs by ≤ 0.3 % (MRI route) and ≤ 1.4 % (PET-only). Run times in the browser: ~18 min
 (MRI route, incl. segmentation) and ~20 s (PET-only).
 
 **Conclusion:** CenTauR quantification is reproducible in a browser application without installation. Without MRI,

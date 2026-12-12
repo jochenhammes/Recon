@@ -362,6 +362,13 @@ Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centil
     Registrierung: MK-6240 Nr. 39 (alle ROIs ≈ 30 % zu niedrig, Meta 65 statt 91 CTR) und FTP AD03 (Meta 123 statt
     96, Mesial 103 statt 66). Kein Fall kippt dadurch in der Positivität; beide Fälle für eine Qualitätskontrolle
     (Overlay, Kostenwert der Registrierung) nutzen.
+- **Wiederholbarkeit (12.12.2026, `scripts/centaur/repeatability.test.ts`, `results/m5/centaur_repeatability_*.csv`):**
+  App-Funktionen `centaurMrRoute` und `centaurPetRoute`, je 3 Probanden pro Tracer (MK-6240 1, 30, 39; FTP AD01, CU05,
+  AD03, darunter die beiden PET-only-Ausreißer). Drei Läufe je Proband und Weg: bitgleich (12/12). Start aus einer
+  Fehllage (PET-Header 15 mm verschoben, 8° gedreht): größte relative SUVR-Abweichung MRT-Weg 0,03–0,31 %, PET-only
+  0,03–1,4 % (größte bei MK-6240 Nr. 1, Aβ−). Laufzeit in Node ≈ 1 min (MRT-Weg ohne Segmentierung), 14–19 s (PET-only).
+- **Erledigt (12.12.2026):** Kontrollansicht im Panel (PET im MNI-Raum mit ROIs als Labels), Handbuch (Kapitel 7,
+  „CenTauR (Tau-PET)“) und README, Abstract-Entwurf `docs/CENTAUR-ABSTRACT.md`.
 
 ## Phase 6 – Conference Abstract (EANM 2027)
 
