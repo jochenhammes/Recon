@@ -3,9 +3,12 @@
  * images in MNI space that `petOnly.test.ts` caches (stage 1, through the validated MR route). Written as a 4D NIfTI in
  * the format the app reads as an adaptive PET template ("Eigene PET-Vorlage"): volume 1 = mean of the negatives,
  * volume 2 = mean of the positives (FTP: CU / AD; MK-6240: Aβ− / Aβ+), MNI152 2009c 2 mm, SUVR (inferior cerebellar GM).
+ * A second file holds the voxelwise standard deviation (sample SD, n − 1) of the same groups, volume 1 negatives,
+ * volume 2 positives: with the means it gives z maps, z = (SUVR − mean_neg) / SD_neg.
  * Licensed derivative of the GAAIN data: for our own use, not shipped with the app. Not part of the normal test run.
  *
- * Env: CENTAUR_DATA, CENTAUR_TRACER (MK6240 | FTP). Output: $CENTAUR_DATA/templates/CenTauR_<tracer>_adaptive_MNI2009c_2mm.nii.gz
+ * Env: CENTAUR_DATA, CENTAUR_TRACER (MK6240 | FTP). Output in $CENTAUR_DATA/templates/:
+ * CenTauR_<tracer>_adaptive_MNI2009c_2mm.nii.gz (means) and CenTauR_<tracer>_SD_MNI2009c_2mm.nii.gz (SDs).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -31,32 +34,44 @@ describe.skipIf(!existsSync(CSV) || !existsSync(CACHE))(`CenTauR PET template ($
     const positive = new Map<string, boolean>();
     if (TRACER === "FTP") for (const id of ids) positive.set(id, id.startsWith("AD"));
     else for (const r of parseCsv(readFileSync(`${DATA}/MK_anonymised_demo.csv`, "utf8"))) positive.set(r.anonymised_ID, r["Ab status"] === "Pos");
-    const mean = (sel: string[]) => {
-      const acc = new Float32Array(nvox);
+    /** Voxelwise mean and sample SD of a group (sums in double precision). */
+    const stats = (sel: string[]) => {
+      const s1 = new Float64Array(nvox), s2 = new Float64Array(nvox);
       for (const id of sel) {
         const z = gunzipSync(readFileSync(`${CACHE}/${id}.suvr.gz`));
         const d = new Float32Array(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength));
-        for (let i = 0; i < nvox; i++) acc[i] += d[i] / sel.length;
+        for (let i = 0; i < nvox; i++) {
+          s1[i] += d[i];
+          s2[i] += d[i] * d[i];
+        }
       }
-      return acc;
+      const n = sel.length, mean = new Float32Array(nvox), sd = new Float32Array(nvox);
+      for (let i = 0; i < nvox; i++) {
+        mean[i] = s1[i] / n;
+        sd[i] = Math.sqrt(Math.max(0, (s2[i] - (s1[i] * s1[i]) / n) / (n - 1)));
+      }
+      return { mean, sd };
+    };
+    /** 4D NIfTI (dim[0] = 4, dim[4] = 2) from two volumes on the template grid. */
+    const write4d = (name: string, a: Float32Array, c: Float32Array, description: string) => {
+      const file3d = buildNiftiFile(new Volume3D(a, template.nz, template.ny, template.nx, template.voxelSpacingMm, template.geometry), { description });
+      const out = new Uint8Array(file3d.length + nvox * 4);
+      out.set(file3d);
+      out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), file3d.length);
+      const dv = new DataView(out.buffer);
+      dv.setInt16(40, 4, true);
+      dv.setInt16(48, 2, true);
+      writeFileSync(name, gzipSync(out));
+      console.log(name);
     };
     const negIds = ids.filter((id) => !positive.get(id)), posIds = ids.filter((id) => positive.get(id));
     const MIN = Number(process.env.PETTPL_MIN ?? "6"); // lower only for a format check
     expect(negIds.length).toBeGreaterThanOrEqual(MIN);
     expect(posIds.length).toBeGreaterThanOrEqual(MIN);
-    const neg = mean(negIds), pos = mean(posIds);
-    const desc = `CenTauR ${TRACER} PET-only template n=${negIds.length}/${posIds.length} SUVR (GAAIN-derived)`;
-    const file3d = buildNiftiFile(new Volume3D(neg, template.nz, template.ny, template.nx, template.voxelSpacingMm, template.geometry), { description: desc });
-    // 3D → 4D (dim[0] = 4, dim[4] = 2) and the positive mean appended as volume 2.
-    const out = new Uint8Array(file3d.length + nvox * 4);
-    out.set(file3d);
-    out.set(new Uint8Array(pos.buffer), file3d.length);
-    const dv = new DataView(out.buffer);
-    dv.setInt16(40, 4, true);
-    dv.setInt16(48, 2, true);
+    const neg = stats(negIds), pos = stats(posIds);
+    const n = `n=${negIds.length}/${posIds.length}`;
     mkdirSync(`${DATA}/templates`, { recursive: true });
-    const name = `${DATA}/templates/CenTauR_${TRACER}_adaptive_MNI2009c_2mm.nii.gz`;
-    writeFileSync(name, gzipSync(out));
-    console.log(`${name}: ${negIds.length} negative, ${posIds.length} positive`);
+    write4d(`${DATA}/templates/CenTauR_${TRACER}_adaptive_MNI2009c_2mm.nii.gz`, neg.mean, pos.mean, `CenTauR ${TRACER} mean SUVR neg/pos ${n} (GAAIN-derived)`);
+    write4d(`${DATA}/templates/CenTauR_${TRACER}_SD_MNI2009c_2mm.nii.gz`, neg.sd, pos.sd, `CenTauR ${TRACER} SD SUVR neg/pos ${n} (GAAIN-derived)`);
   });
 });
