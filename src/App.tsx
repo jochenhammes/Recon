@@ -24,11 +24,12 @@ import { runKineticsJob } from "./kinetics/runner";
 import type { FrameMotion } from "./kinetics/motion";
 import { meanOfFrames } from "./viewer/volumeLoader";
 import { NormalizationPanel, type NormMethod, type Regularization } from "./ui/NormalizationPanel";
-import { type Normalization, normKey, sameGrid, pullbackPositions, resampleField, withNormalization } from "./normalization/model";
+import { type Normalization, fieldFromAffine, normKey, sameGrid, pullbackPositions, resampleField, withNormalization } from "./normalization/model";
 import { buildDeformationField, buildInverseDeformationField, fieldCoverage, parseDeformationField } from "./normalization/yfield";
 import { DeformationFieldCard } from "./ui/DeformationFieldCard";
 import { PatientSpaceCard } from "./ui/PatientSpaceCard";
-import { type ImportedInverse, type InverseField, inverseFromField } from "./normalization/inverse";
+import { type ImportedInverse, type InverseField, inverseFromField, normalizationAffine } from "./normalization/inverse";
+import { formatFslMat, fslToWorldMatrix, parseFslMat, worldToFslMatrix } from "./normalization/fslMat";
 import { runInversePositions, runInvertNormalization } from "./normalization/inverseRunner";
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
@@ -3162,6 +3163,79 @@ function App() {
     URL.revokeObjectURL(url);
   }
 
+  const fileBase = (s: string) => s.replace(/\.nii(\.gz)?$/i, "").replace(/[äöüÄÖÜß]/g, umlaut).replace(/[^A-Za-z0-9_.-]+/g, "_");
+
+  /** Affine part of the subject's normalization as FSL FLIRT matrix (subject → standard space, or the inverse). */
+  function exportFslMatrix(inverse: boolean) {
+    if (!normFor) return;
+    const subject = byId(normFor.subjectId);
+    if (!subject) return;
+    const sv = subject.dataset.current;
+    const subj = { nx: sv.nx, ny: sv.ny, nz: sv.nz, geometry: sv.geometry };
+    const M = worldToFslMatrix(normalizationAffine(normFor), subj, normFor.grid);
+    const name = fileBase(subject.dataset.displayName);
+    const url = URL.createObjectURL(new Blob([formatFslMat(inverse ? invert4(M) : M)], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = withPatientId(inverse ? `standard2${name}.mat` : `${name}2standard.mat`);
+    a.click();
+    URL.revokeObjectURL(url);
+    const { nx, ny, nz } = normFor.grid;
+    setFieldStatus(
+      (inverse
+        ? tx("Inverse Matrix gespeichert (Standardraum → „{displayName}“).", { displayName: subject.dataset.displayName })
+        : tx("Matrix gespeichert („{displayName}“ → Standardraum).", { displayName: subject.dataset.displayName })) +
+        tx(" Referenzraster {nx} × {ny} × {nz}, {v} mm.", { nx, ny, nz, v: normFor.grid.geometry.spacing.map((v) => v.toFixed(2)).join(" × ") }) +
+        (normFor.kind !== "affine" ? tx(" Nur der affine Anteil – der nichtlineare Teil steckt in y_/iy_.") : ""),
+    );
+  }
+
+  /** FSL FLIRT matrix as affine normalization of the selected subject to the chosen template. */
+  async function importFslMatrix(file: File) {
+    const S = normSubject;
+    if (!S) return;
+    setNormError(null);
+    setFieldStatus(tx("Wird gelesen …"));
+    try {
+      const M = parseFslMat(await file.text());
+      const T = await resolveTemplate(normTemplateChoice);
+      setNormProgress(null);
+      if (!T) throw new Error(tx("Keine Vorlage."));
+      const tv = T.dataset.current, sv = S.dataset.current;
+      const grid = { nx: tv.nx, ny: tv.ny, nz: tv.nz, geometry: tv.geometry };
+      const subj = { nx: sv.nx, ny: sv.ny, nz: sv.nz, geometry: sv.geometry };
+      // Direction: subject → template (FLIRT input = subject). Files named standard2… hold the reverse direction; if
+      // only the reverse maps the subject's centre into the template, that one is used.
+      const named = /^standard2|^std2|^mni2|2subj|2native|2highres|2struct|inv/i.test(file.name);
+      const forward = fslToWorldMatrix(named ? invert4(M) : M, subj, grid);
+      const backward = fslToWorldMatrix(named ? M : invert4(M), subj, grid);
+      const w2v = worldToVoxelTransform(tv.geometry);
+      const inside = (A: Mat4) => {
+        const v = applyWorldToVoxel(w2v, applyMat4(A, volumeCenter(sv.geometry, [sv.nx, sv.ny, sv.nz])));
+        return v[0] >= 0 && v[1] >= 0 && v[2] >= 0 && v[0] < tv.nx && v[1] < tv.ny && v[2] < tv.nz;
+      };
+      const swapped = !inside(forward) && inside(backward);
+      const A = swapped ? backward : forward;
+      const n: Normalization = {
+        subjectId: S.id,
+        templateName: T.dataset.template?.name ?? T.dataset.displayName,
+        grid,
+        affine: A,
+        field: fieldFromAffine(grid, A),
+        kind: "affine",
+      };
+      setNormalization(n);
+      setFieldStatus(
+        tx("{name}: FSL-Matrix als affine Normalisierung von „{displayName}“ auf {template} übernommen.", { name: file.name, displayName: S.dataset.displayName, template: n.templateName }) +
+          (swapped || named ? tx(" Als Gegenrichtung (Standardraum → Subjekt) gelesen und invertiert.") : ""),
+      );
+      await transferToStandardSpace(n, [S.id], "linear", T);
+    } catch (e) {
+      setFieldStatus(null);
+      setNormError(tx("FSL-Matrix nicht lesbar: {v}", { v: e instanceof Error ? e.message : String(e) }));
+    }
+  }
+
   // ── Back into the patient space ──
   type Deformation = { id: string; key: string; subjectId: string; templateName: string; label: string; n?: Normalization; inverse?: InverseField };
   const kindText = (k: Normalization["kind"]) => (k === "affine" ? tx("affin") : k === "nonlinear" ? tx("affin + nichtlinear") : tx("importiertes y_-Feld"));
@@ -4202,6 +4276,8 @@ function App() {
         busy={normRunning || transferBusy}
         onImport={(f) => void importDeformationField(f)}
         onExport={exportDeformationField}
+        onExportMatrix={exportFslMatrix}
+        onImportMatrix={(f) => void importFslMatrix(f)}
         status={fieldStatus}
       />
       <PatientSpaceCard
