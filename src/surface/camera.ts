@@ -36,9 +36,9 @@ export const PRESET_LABELS: Record<ViewPreset, string> = {
 
 /** Direction from the object to the viewer and the screen-up direction of each preset. */
 const PRESET: Record<ViewPreset, { dir: Vec3; up: Vec3; hemis: ("left" | "right")[] }> = {
-  "lateral-left": { dir: [1, 0, 0], up: [0, 0, 1], hemis: ["left"] },
+  "lateral-left": { dir: [1, 0, 0], up: [0, 0, 1], hemis: ["left", "right"] },
   "medial-left": { dir: [-1, 0, 0], up: [0, 0, 1], hemis: ["left"] },
-  "lateral-right": { dir: [-1, 0, 0], up: [0, 0, 1], hemis: ["right"] },
+  "lateral-right": { dir: [-1, 0, 0], up: [0, 0, 1], hemis: ["left", "right"] },
   "medial-right": { dir: [1, 0, 0], up: [0, 0, 1], hemis: ["right"] },
   dorsal: { dir: [0, 0, 1], up: [0, -1, 0], hemis: ["left", "right"] },
   ventral: { dir: [0, 0, -1], up: [0, -1, 0], hemis: ["left", "right"] },
@@ -46,7 +46,10 @@ const PRESET: Record<ViewPreset, { dir: Vec3; up: Vec3; hemis: ("left" | "right"
   posterior: { dir: [0, 1, 0], up: [0, 0, 1], hemis: ["left", "right"] },
 };
 
-/** Hemispheres shown by a preset (medial views need the other hemisphere hidden). */
+/**
+ * Hemispheres a preset allows (intersected with the selected ones): medial views hide the other hemisphere, which
+ * would cover the medial wall; lateral views keep both (the far one is hidden by depth, and seen when rotating).
+ */
 export const presetHemispheres = (p: ViewPreset) => PRESET[p].hemis;
 
 export function rotationFromDirUp(dir: Vec3, up: Vec3): Rot3 {
@@ -81,6 +84,28 @@ export function trackball(rot: Rot3, dx: number, dy: number, pixelsPerTurn = 720
   const ry: Rot3 = [Math.cos(a), 0, -Math.sin(a), 0, 1, 0, Math.sin(a), 0, Math.cos(a)];
   const rx: Rot3 = [1, 0, 0, 0, Math.cos(b), Math.sin(b), 0, -Math.sin(b), Math.cos(b)];
   return orthonormalize(mul3(mul3(rx, ry), rot));
+}
+
+/**
+ * Turntable: rotates the object by `angle` (radians) about the world superior axis (+z), whatever the current view,
+ * so the brain spins upright like on a turntable.
+ */
+export function spin(rot: Rot3, angle: number): Rot3 {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return orthonormalize(mul3(rot, [c, -s, 0, s, c, 0, 0, 0, 1]));
+}
+
+/**
+ * Radius that keeps the point sets inside the view for every turntable angle: horizontal distance from the
+ * centre's vertical axis and the vertical extent, whichever the view shows (≥ the fitted radius).
+ */
+export function spinRadius(cam: SurfaceCamera, sets: Float32Array[], offsets: number[] = []): number {
+  let r = 0;
+  sets.forEach((p, i) => {
+    const dx = offsets[i] ?? 0;
+    for (let v = 0; v < p.length; v += 3) r = Math.max(r, Math.hypot(p[v] + dx - cam.center[0], p[v + 1] - cam.center[1]), Math.abs(p[v + 2] - cam.center[2]));
+  });
+  return Math.max(cam.radius, 1.04 * r);
 }
 
 /** Gram–Schmidt on the rows (keeps the rotation exact after many drags). */

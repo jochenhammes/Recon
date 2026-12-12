@@ -121,4 +121,6 @@ export const brain: Record<string, string> = {
   "Dicke: Mittel über die mittlere Kortexschicht der DKT-Region; ml: Volumen der Region.": "Thickness: mean over the mid-cortical layer of the DKT region; ml: volume of the region.",
   "Glätten und in den MNI-Raum übertragen": "Smoothing and transfer to MNI space",
   "erw.": "exp.",
+  "z-Karte im Patientenraum": "z-map in the patient space",
+  "Kortexdicke z ({v}) · Patient · {displayName}": "Cortical thickness z ({v}) · patient · {displayName}",
 };

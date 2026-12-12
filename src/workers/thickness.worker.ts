@@ -3,7 +3,8 @@ import type { Normalization } from "../normalization/model";
 import type { TargetGrid } from "../resample/resample";
 import { corticalThickness } from "../thickness/eulerThickness";
 import type { Dims } from "../thickness/laplace";
-import { thicknessToTemplate } from "../thickness/mniTransfer";
+import { nativeThicknessZ, thicknessToTemplate } from "../thickness/mniTransfer";
+import type { InverseField } from "../normalization/inverse";
 import { regionalThickness } from "../thickness/regional";
 
 /** Thickness of a label map (FreeSurfer labels on a 1 mm grid). */
@@ -22,10 +23,27 @@ export interface ThicknessTransferJob {
   norm: Normalization;
 }
 
-self.onmessage = (event: MessageEvent<ThicknessJob | ThicknessTransferJob>) => {
+/** z-map in the patient space through the inverse deformation (src/thickness/mniTransfer.ts). */
+export interface ThicknessNativeZJob {
+  kind: "nativeZ";
+  thickness: Float32Array;
+  grid: TargetGrid;
+  inverse: InverseField;
+  mean: Float32Array;
+  sd: Float32Array;
+  templateGrid: TargetGrid;
+}
+
+self.onmessage = (event: MessageEvent<ThicknessJob | ThicknessTransferJob | ThicknessNativeZJob>) => {
   const post = (m: unknown, transfer?: Transferable[]) => (self as unknown as Worker).postMessage(m, transfer ?? []);
   try {
     const job = event.data;
+    if (job.kind === "nativeZ") {
+      post({ type: "progress", fraction: 0.1, stage: t("z-Karte im Patientenraum") });
+      const z = nativeThicknessZ(job.thickness, job.grid, job.inverse, job.mean, job.sd, job.templateGrid);
+      post({ type: "result", z }, [z.buffer]);
+      return;
+    }
     if (job.kind === "transfer") {
       post({ type: "progress", fraction: 0.1, stage: t("Glätten und in den MNI-Raum übertragen") });
       const r = thicknessToTemplate(job.thickness, job.grid, job.norm);

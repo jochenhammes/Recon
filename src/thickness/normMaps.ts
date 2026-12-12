@@ -66,7 +66,8 @@ export async function loadThicknessNorms(): Promise<ThicknessNorms> {
 
 /**
  * Expected thickness and SD for a profile. Voxels with fewer than `minN` controls or where fewer than `minFrequency`
- * of the controls had cortex are NaN (no z-value there).
+ * of the controls had cortex are NaN (no z-value there). The z-map itself follows the patient's own ribbon (zMap with
+ * the patient's cortex mask); `minFrequency` is only a low floor against misregistered ribbon parts.
  */
 export function thicknessNormMaps(norms: ThicknessNorms, c: Covariates, minFrequency = norms.model.model.recommendedMinCortexFrequency): { mean: Float32Array; sd: Float32Array } {
   const x = design(c);

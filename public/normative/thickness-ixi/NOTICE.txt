@@ -1,0 +1,6 @@
+Cortical thickness normative model derived from the IXI dataset (Information eXtraction from Images, EPSRC
+GR/S21533/02; https://brain-development.org/ixi-dataset/), licensed CC BY-SA 3.0
+(https://creativecommons.org/licenses/by-sa/3.0/). These derived maps are distributed under the same licence.
+Derived with the Recon Studio pipeline: FastSurferVINN segmentation (Apache-2.0), Laplace/Yezzi-Prince thickness,
+normalization to MNI152 2009c (ICBM 2009c, see public/templates). 424 controls, age 20–86 years.
+Research use; not validated for clinical decisions.

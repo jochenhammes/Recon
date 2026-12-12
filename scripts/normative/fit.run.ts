@@ -33,7 +33,10 @@ const mad = (a: number[]) => {
   return 1.4826 * median(a.map((x) => Math.abs(x - m)));
 };
 
-/** Robust outliers (> 4 MAD) in the age-adjusted global thickness, cortex volume or normalization fit. */
+/**
+ * Robust outliers (> 4 MAD) in the age-adjusted global thickness, cortex volume or normalization fit, and warps that
+ * fold in more than FOLD_MAX (default 1 %) of the brain voxels (the app warns above the same limit).
+ */
 function qcExclusions(recs: Rec[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of env("EXCLUDE").split(",").map((s) => s.trim()).filter(Boolean)) out.set(id, "EXCLUDE");
@@ -63,7 +66,8 @@ function qcExclusions(recs: Rec[]): Map<string, string> {
       if (Number.isFinite(v[i]) && dev > 4 * d && !out.has(r.id)) out.set(r.id, `${name}: ${v[i].toFixed(3)} (Median ${m.toFixed(3)}, MAD ${d.toFixed(3)})`);
     });
   }
-  for (const r of recs) if ((r.qc.warp?.foldedFraction ?? 0) > 0.01 && !out.has(r.id)) out.set(r.id, `Faltungen ${(100 * r.qc.warp!.foldedFraction).toFixed(2)} %`);
+  const foldMax = Number(env("FOLD_MAX", "0.01"));
+  for (const r of recs) if ((r.qc.warp?.foldedFraction ?? 0) > foldMax && !out.has(r.id)) out.set(r.id, `Faltungen ${(100 * r.qc.warp!.foldedFraction).toFixed(2)} %`);
   return out;
 }
 
@@ -104,7 +108,14 @@ function fitAll(recs: Rec[], nMask: number, labels: number[]): Fits {
   return { voxel: voxel.finish(), region: region.finish(), summary: summary.finish(), frequency: cortexCount.map((c) => c / recs.length), labels };
 }
 
-/** z-values of held-out controls: per subject the mean z over cortex voxels (frequency ≥ 0.8), and of the global thickness. */
+/**
+ * Floor of the share of controls with cortex in a voxel (app default, stored in model.json). The z-map follows the
+ * subject's own ribbon (cortex mask ≥ 0.5); the floor only drops voxels where hardly any control had cortex. On the
+ * 2 mm grid the ribbons of different subjects overlap only partly (IXI: ≥ 0.8 in ~3000 voxels, ≥ 0.2 in ~132000).
+ */
+const MIN_FREQUENCY = Number(env("MIN_FREQUENCY", "0.2"));
+
+/** z-values of held-out controls: per subject the mean z over its own cortex voxels (as in the app), and of the global thickness. */
 function holdoutCheck(fits: Fits, held: Rec[], nMask: number): string[] {
   const lines: string[] = [];
   const zg: number[] = [], zv: number[] = [], zvSd: number[] = [];
@@ -115,7 +126,7 @@ function holdoutCheck(fits: Fits, held: Rec[], nMask: number): string[] {
     const m = loadMni(r.id, nMask);
     const z: number[] = [];
     for (let q = 0; q < nMask; q++) {
-      if (fits.frequency[q] < 0.8 || !Number.isFinite(m.thickness[q]) || !Number.isFinite(v.mean[q])) continue;
+      if (m.cortex[q] < 128 || fits.frequency[q] < MIN_FREQUENCY || !Number.isFinite(m.thickness[q]) || !Number.isFinite(v.mean[q])) continue;
       z.push((m.thickness[q] - v.mean[q]) / v.sd[q]);
     }
     if (!z.length) continue;
@@ -161,6 +172,22 @@ it("fit normative maps", () => {
   }
   const fits = fitAll(recs, nMask, labels);
 
+  // controls excluded only for folding: how far off are they against the final model? (decides whether FOLD_MAX could
+  // be relaxed – folding mostly affects HH/IOP and so the 3 T term)
+  const folded = all.filter((r) => excluded.get(r.id)?.startsWith("Faltungen"));
+  if (folded.length) {
+    const bins: [string, (r: Rec) => boolean][] = [
+      ["1–2 %", (r) => r.qc.warp!.foldedFraction <= 0.02],
+      ["2–4 %", (r) => r.qc.warp!.foldedFraction > 0.02 && r.qc.warp!.foldedFraction <= 0.04],
+      ["> 4 %", (r) => r.qc.warp!.foldedFraction > 0.04],
+    ];
+    report.push(`## Wegen Faltungen ausgeschlossene Kontrollen gegen das Modell`, "");
+    for (const [name, pred] of bins) {
+      const sel = folded.filter(pred);
+      if (sel.length) report.push(`Faltungen ${name} (n = ${sel.length}):`, "", ...holdoutCheck(fits, sel, nMask), "");
+    }
+  }
+
   // maps on the template grid (0 outside the brain mask / where undefined; n = 0 marks undefined voxels)
   mkdirSync(OUT_PUBLIC, { recursive: true });
   const g = tpl.t1;
@@ -203,7 +230,7 @@ it("fit normative maps", () => {
       ageCenter: AGE_CENTER,
       ageScale: AGE_SCALE,
       minN: MIN_N,
-      recommendedMinCortexFrequency: 0.8,
+      recommendedMinCortexFrequency: MIN_FREQUENCY,
     },
     pipeline: { segmentation: "FastSurferVINN (ONNX, Recon Studio)", thickness: "Laplace + Yezzi-Prince, mid-cortical layer for regions", normalization: { template: tpl.name, ...THICKNESS_NORMALIZATION }, fwhmMm: THICKNESS_FWHM_MM },
     grid: { dims: [g.nx, g.ny, g.nz], template: "MNI152NLin2009cAsym_res-02" },

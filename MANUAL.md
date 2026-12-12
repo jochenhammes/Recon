@@ -130,7 +130,7 @@ Alles wird lokal im Browser berechnet; Daten werden nirgendwohin hochgeladen.
    - der Dateiname auf ein Labelbild hindeutet (`…_seg`, `…_dseg`, `labels`, `aseg` …).
 6. Unter **Vorlagen & Atlanten (Hirn, MNI)** (aufklappen) lassen sich mitgelieferte Vorlagen, Gewebekarten und
    Hirnatlanten laden, selbst heruntergeladene Atlanten einlesen oder eigene Vorlagen laden
-   (siehe [Abschnitt 6.4](#64-vorlagen-und-atlanten-katalog)).
+   (siehe [Abschnitt 6.5](#65-vorlagen-und-atlanten-katalog)).
 
 ### Projekt speichern und öffnen
 
@@ -215,7 +215,10 @@ Dickenkarte selbst oder ein Atlas.
    der MIP. Gewählt wird er in der Ebenen-Liste unter **Oberfläche** (dort stehen dann auch Atlanten). Farbtabelle und
    Fenster kommen vom Datensatz bzw. von *LUT* und *Min*/*Max* dieses Abschnitts.
 3. **Ansicht** im Auswahlfeld der Kachel: lateral und medial je links/rechts, dorsal, ventral, frontal, okzipital
-   (mediale Ansichten blenden die andere Hemisphäre aus). Ziehen dreht frei, das Mausrad zoomt, Doppelklick maximiert.
+   (laterale Ansichten zeigen alle gewählten Hemisphären, mediale blenden die andere aus, weil sie die Innenfläche
+   verdecken würde). Ziehen dreht frei, das Mausrad zoomt, Doppelklick maximiert.
+   Der **Drehen**-Knopf (Pfeil-Symbol) dreht die Oberfläche fortlaufend um die Hochachse (36°/s, ein Umlauf in 10 s);
+   noch einmal klicken (Pause-Symbol) hält sie an. Ziehen und Klicken funktionieren auch während der Drehung.
 4. **Einstellungen** (Schieberegler-Symbol):
    - **Fläche:** *White* (Mark/Rinde-Grenze), *Mitte der Rinde*, *Pial* (Außenfläche) oder *Aufgebläht* (alle Furchen
      sichtbar; dunkelgrau = Sulcus, hellgrau = Gyrus). Die Werte sind auf allen vier Flächen dieselben, nur die Form
@@ -232,8 +235,11 @@ Dickenkarte selbst oder ein Atlas.
 5. **Klick auf die Oberfläche** setzt das Fadenkreuz auf diesen Kortexpunkt (MNI-Koordinate der Mittelfläche); die
    Schnittbilder folgen. Umgekehrt markiert ein Kreuz die Fadenkreuzposition auf der Oberfläche, wenn sie höchstens 4 mm
    von der Rinde entfernt liegt. Unten in der Kachel stehen die Region (DKT-Atlas der Vorlage) und der projizierte Wert.
-6. **Mehrfachansicht** (Bilder-Symbol): alle acht Ansichten mit Datensatzname, Einstellungen und Farbskala als PNG,
-   z. B. für Befunde. Der *Screenshot* des Viewers enthält die Kachel ebenfalls.
+6. **Bericht** (Bilder-Symbol): öffnet anstelle des Viewers eine Berichtsvorschau – wie die Dosimetrie-Berichte –
+   mit der Mehrfachansicht (alle acht Ansichten mit Datensatzname, Einstellungen und Farbskala), einer Tabelle der
+   Einstellungen und dem Mittel der projizierten Werte je DKT-Region und Hemisphäre (mit rechts − links; nicht bei
+   Atlanten). Oben **Drucken / PDF** und **HTML** (eigenständige Datei mit eingebettetem Bild); **Esc** oder **×**
+   kehrt zum Viewer zurück. Der *Screenshot* des Viewers enthält die Kachel ebenfalls.
 
 Alle Einstellungen werden in der Projektdatei gespeichert.
 
@@ -385,7 +391,37 @@ atlasbasiert auswerten oder im Standardraum speichern.
 4. **SPM/CAT12** (Karte aufklappen): ein in SPM/CAT12 berechnetes Verformungsfeld `y_*.nii` laden (statt selbst zu normalisieren) bzw.
    die App-Normalisierung als `y_*.nii` speichern.
 
-### 6.3 Atlas und SUVR
+### 6.3 Zurück in den Patientenraum
+
+Karte **3 · Zurück in den Patientenraum**: bringt beliebige Datensätze aus dem Standardraum über die **inverse
+Verformung** zurück auf ein Raster des Patienten – z. B. eine z-Karte, ein SUVR-Bild, parametrische Kinetik-Karten,
+IMCALC-Ergebnisse oder einen Atlas zur Kontrolle der VOI-Lage.
+
+1. **Verformung** wählen:
+   - die Normalisierung eines Subjekts aus dieser Sitzung (Normalisierung im Standardraum, Centiloid oder Kortexdicke).
+     Sie wird beim ersten Gebrauch in wenigen Sekunden invertiert; die App merkt sich, mit welcher Normalisierung jeder
+     Standardraum-Datensatz entstanden ist, und wählt sie vor;
+   - oder eine Datei laden (*iy_/y_\*.nii laden*): `iy_*.nii` aus SPM/CAT12 wird direkt verwendet, `y_*.nii` in der App
+     invertiert. Die Datei gehört zum Subjekt, das in Karte 1 als Grundlage gewählt ist.
+2. **Zielraster**: ein Datensatz im Patientenraum, vorgewählt das Subjekt der Verformung (T1). Jedes coregistrierte Bild
+   geht, z. B. das PET-Raster.
+3. **Datensätze im Standardraum** anhaken (vorgewählt der aktive). Schneller: in der Datensatzliste über *⋯ → In den
+   Patientenraum …*.
+4. *In den Patientenraum übertragen*: neue Datensätze `… · Patient (Ziel)`; die Ansicht wechselt in den Patientenraum
+   (Zielraster als Basis).
+
+- Labelbilder werden mit nächstem Nachbarn übertragen, dynamische Serien Frame für Frame. Karten mit leeren Voxeln
+  (z-Karten außerhalb des Kortex) werden nur über definierte Voxel interpoliert.
+- Voxel ohne Umkehrabbildung (außerhalb der Vorlage, gefaltete Bereiche) bleiben leer. Die Karte zeigt deren Anteil und
+  den Restfehler der Inversion (Median typisch weit unter 0,1 mm); über 1 % ohne Umkehrabbildung wird gewarnt.
+- Daten im 2-mm-Standardraum behalten ihre Auflösung, auch auf einem 1-mm-T1; *kubisch* glättet die Darstellung.
+- Intensitäten (SUVR, z, parametrische Werte) werden nicht moduliert; für Volumen- oder Dichtekarten wäre eine
+  Jacobi-Korrektur nötig.
+- *Als iy_\*.nii speichern*: die inverse Verformung auf dem Raster des Subjekts, SPM-kompatibel (Positionen in mm, RAS).
+- Normalisierungen und geladene `iy_`-Felder werden in der Projektdatei gespeichert; berechnete Inverse nicht (sie
+  entstehen beim nächsten Gebrauch neu).
+
+### 6.4 Atlas und SUVR
 
 ![Regionale SUVR mit CerebrA](docs/images/16-atlas-suvr.png)
 
@@ -405,7 +441,7 @@ atlasbasiert auswerten oder im Standardraum speichern.
 7. Das SUVR-Bild (wie jeder Datensatz im Standardraum) lässt sich in der vierten Kachel auf die 3D-Kortexoberfläche
    projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)).
 
-### 6.4 Vorlagen und Atlanten (Katalog)
+### 6.5 Vorlagen und Atlanten (Katalog)
 
 ![Katalog „Vorlagen & Atlanten“ und Schaefer-Atlas auf der MNI-Vorlage in 1 mm](docs/images/14a-vorlagen-atlanten.jpg)
 
@@ -521,7 +557,13 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
 - **Mit Normdaten:**
   - *Kortexdicke Mittelwert (IXI, Alter, Geschlecht, Feldstärke)* und *Kortexdicke SD (…)*: die erwartete Dicke gesunder Kontrollen für dieses Profil.
   - *Kortexdicke z*: (Patient − Mittelwert) / SD je Voxel.
-  - Die z-Karte ist nur dort definiert, wo mindestens 80 % der Kontrollen Kortex hatten.
+  - Die z-Karte folgt dem **eigenen Kortexband des Probanden** (seine Kortexmaske, in den MNI-Raum übertragen): an
+    jeder Stelle seiner Rinde zeigt die Farbe, ob die Dicke über (rot) oder unter (blau) der Erwartung liegt. Ausgespart
+    bleiben nur Stellen, an denen kaum eine Kontrolle (unter 20 %) Kortex hatte, etwa bei Fehlregistrierung.
+  - *Kortexdicke z (…) · Patient*: dieselbe z-Karte **im Patientenraum** auf dem Raster der Segmentierung, also direkt
+    entlang der Rinde im Original-T1. Dafür werden Mittelwert- und SD-Karte über die inverse Verformung an jedem
+    Kortexvoxel abgetastet; die Dicke ist wie für den MNI-Raum geglättet. Anzeigen: T1 als Basis (*⋯ → Als Basis der
+    Ansicht*), die z-Karte einblenden.
   - Mittelwert und SD tragen „Mittelwert“ und „SD“ im Namen. **IMCALC** erkennt sie deshalb für eigene z-Rechnungen automatisch.
 - **3D-Darstellung:** Dickenkarte (MNI) und z-Karte lassen sich in der vierten Kachel auf die Kortexoberfläche
   projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)); für die z-Karte bietet sich
@@ -533,9 +575,17 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
 
 **Normdaten**
 
-- **Herkunft:** IXI-Datensatz, etwa 560 gesunde Erwachsene von 20–86 Jahren aus drei Londoner Kliniken (1,5 T und 3 T), CC BY-SA 3.0. Er wurde mit genau dieser Pipeline ausgewertet (`scripts/normative`).
+- **Herkunft:** IXI-Datensatz, gesunde Erwachsene von 20–86 Jahren aus drei Londoner Kliniken (1,5 T und 3 T), CC BY-SA 3.0. Alle 563 Probanden mit Alters- und Geschlechtsangabe wurden mit genau dieser Pipeline ausgewertet (`scripts/normative`).
+- **Im Modell:** 424 Kontrollen (240 w, 184 m; Guys 310, HH 94, IOP 20). Ausgeschlossen wurden 139, fast alle, weil die
+  Verformung auf MNI in mehr als 1 % der Hirnvoxel faltet – das betrifft vor allem HH (3 T) und IOP. Der 3-T-Term ruht
+  daher auf rund 90 Kontrollen. Die App warnt bei Patienten ab derselben Grenze.
+- **Kennzahlen:** globale Dicke 2,45 mm mit 50 J. (Mann, 1,5 T), etwa −0,004 mm pro Jahr; am dünnsten pericalcarin,
+  Cuneus und lingual (1,5–1,9 mm), am dicksten entorhinal und Insel (3,0–3,5 mm).
+- **Prüfung an zurückgehaltenen Kontrollen** (Modell aus 381, geprüft an 43): z der globalen Dicke im Mittel 0,01
+  (SD 0,86); Voxel-z gemittelt je Kontrolle 0,01 (SD 0,29), Streuung innerhalb einer Kontrolle 0,88 (erwartet ≈ 1) – diese
+  Voxelwerte stammen aus dem Kernbereich mit ≥ 80 % Kortex; der nächste Fit prüft das ganze eigene Kortexband.
 - **Modell je Voxel und Region:** Dicke = β₀ + β₁·a + β₂·a² + β₃·weiblich + β₄·[3 T], mit a = (Alter − 50)/10. Die Streuung hängt linear vom Alter ab.
-- **Fehlende Normkarten:** Liegen sie nicht bei, rechnet die Karte nur die Dicke.
+- **Fehlende Normkarten:** In Ausgaben ohne `public/normative/thickness-ixi/` rechnet die Karte nur die Dicke.
 
 **Grenzen**
 
@@ -1310,7 +1360,7 @@ Haftung.
   Bibliotheken: [THIRD-PARTY-LICENSES.txt](https://github.com/jochenhammes/Recon/blob/main/public/THIRD-PARTY-LICENSES.txt)
 - **Mitgelieferte Daten behalten ihre eigenen Lizenzen**: Modellgewichte der CT-Segmentierung (TotalSegmentator:
   Apache 2.0; MOOSE: CC BY 4.0), Hirnvorlagen und Atlanten (u. a. MNI/McGill, SPM12 GPL v2+, CC0, MIT, CC BY 4.0;
-  Übersicht in [Abschnitt 6.4](#64-vorlagen-und-atlanten-katalog) und in
+  Übersicht in [Abschnitt 6.5](#65-vorlagen-und-atlanten-katalog) und in
   [Hirnvorlagen-Quellen.md](https://github.com/jochenhammes/Recon/blob/main/Hirnvorlagen-Quellen.md)). Bei
   Veröffentlichungen bitte die dort genannten Arbeiten zitieren.
 - Die Kinetikmodelle sind eine Portierung eines MATLAB-Pakets der wissenschaftlichen Arbeitsgruppe MMNI der Universität

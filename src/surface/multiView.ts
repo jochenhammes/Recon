@@ -76,16 +76,3 @@ export function renderMultiView(asset: CortexSurfaceAsset, o: MultiViewOptions):
   }
   return canvas;
 }
-
-/** Saves a canvas as PNG download. */
-export function downloadCanvas(canvas: HTMLCanvasElement, fileName: string) {
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, "image/png");
-}

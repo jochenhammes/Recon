@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipMatrix, fitCamera, presetRotation, type Rot3, type SurfaceCamera, toScreen, trackball, VIEW_PRESETS } from "./camera";
+import { clipMatrix, fitCamera, presetHemispheres, presetRotation, type Rot3, spin, spinRadius, type SurfaceCamera, toScreen, trackball, VIEW_PRESETS } from "./camera";
 import { curvatureGrey, displayOffsets, surfaceColors } from "./display";
 import { surfaceNets } from "./isosurface";
 import type { CortexSurfaceAsset, Hemisphere, Mesh } from "./mesh";
@@ -95,6 +95,29 @@ describe("surface colours", () => {
     const [dl, dr] = displayOffsets(asset, "inflated");
     expect(-10 + dl).toBe(3); // left hemisphere starts 3 mm left of the midline
     expect(10 + dr).toBe(-3); // right one ends 3 mm right of it
+  });
+
+  it("lateral views keep both hemispheres, medial views only their own", () => {
+    expect(presetHemispheres("lateral-left")).toEqual(["left", "right"]);
+    expect(presetHemispheres("lateral-right")).toEqual(["left", "right"]);
+    expect(presetHemispheres("medial-left")).toEqual(["left"]);
+    expect(presetHemispheres("medial-right")).toEqual(["right"]);
+  });
+
+  it("the turntable keeps superior up, turns about +z and fits every angle", () => {
+    let r = presetRotation("lateral-left");
+    for (let i = 0; i < 100; i++) r = spin(r, Math.PI / 50);
+    orthonormal(r);
+    // a full turn returns to the start; screen up stays superior throughout
+    presetRotation("lateral-left").forEach((v, k) => expect(r[k]).toBeCloseTo(v, 5));
+    const q = spin(presetRotation("lateral-left"), Math.PI / 2);
+    expect(q[5]).toBeCloseTo(1, 6);
+    expect(Math.abs(q[6])).toBeLessThan(1e-6);
+    // elongated point set: the fitted radius is too small after a quarter turn, the spin radius is not
+    const pts = Float32Array.from([0, -80, 0, 0, 80, 0, 10, 0, 0, -10, 0, 0, 0, 0, 30, 0, 0, -30]);
+    const cam = fitCamera(presetRotation("anterior"), [pts]);
+    expect(cam.radius).toBeLessThan(40);
+    expect(spinRadius(cam, [pts])).toBeGreaterThanOrEqual(80);
   });
 });
 

@@ -108,6 +108,10 @@ export interface LoadedDataset {
     sourceId?: string;
     /** Normalization used for the transfer (the GAAIN-calibrated Centiloid equation applies to "affine"). */
     normalization?: "affine" | "nonlinear" | "imported";
+    /** Key of the normalization used (`normKey`): the back transformation finds its deformation through it. */
+    normalizationKey?: string;
+    /** Patient-space dataset brought back from the standard space through the inverse deformation. */
+    inverseOf?: string;
     /** Anatomy the normalization was estimated on, if not MRI/PET (CT pipeline: not validated against GAAIN). */
     via?: "CT";
   };

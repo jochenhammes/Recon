@@ -46,6 +46,16 @@ Model weights (public/models), converted to ONNX
 See the NOTICE.txt file in each model directory.
 
 -------------------------------------------------------------------------------
+Normative data (public/normative)
+-------------------------------------------------------------------------------
+
+- Cortical thickness norms (public/normative/thickness-ixi): model maps derived
+  with scripts/normative from the IXI dataset (Information eXtraction from
+  Images, EPSRC GR/S21533/02; https://brain-development.org/ixi-dataset/),
+  CC BY-SA 3.0; distributed under the same licence. No individual images.
+  See public/normative/thickness-ixi/NOTICE.txt.
+
+-------------------------------------------------------------------------------
 Brain templates and atlases (public/templates, public/atlases)
 -------------------------------------------------------------------------------
 

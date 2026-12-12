@@ -78,11 +78,18 @@ export function thicknessTable(s: ThicknessSummary, model: ThicknessNormModel | 
   return { rows, summary };
 }
 
-/** z = (thickness − mean) / SD voxelwise; NaN where any input is undefined. */
-export function zMap(thickness: Float32Array, mean: Float32Array, sd: Float32Array): Float32Array {
+/** Share of cortex (trilinear mask) from which a voxel belongs to the subject's own cortical ribbon. */
+export const OWN_CORTEX_MIN = 0.5;
+
+/**
+ * z = (thickness − mean) / SD voxelwise; NaN where any input is undefined. With `cortex` (the subject's own cortex
+ * mask on the same grid, 0–1) only inside the subject's ribbon – the z-map then follows the individual cortex.
+ */
+export function zMap(thickness: Float32Array, mean: Float32Array, sd: Float32Array, cortex?: Float32Array): Float32Array {
   const z = new Float32Array(thickness.length).fill(NaN);
   for (let i = 0; i < z.length; i++) {
     const s = sd[i];
+    if (cortex && !(cortex[i] >= OWN_CORTEX_MIN)) continue;
     if (s > 0 && Number.isFinite(thickness[i]) && Number.isFinite(mean[i])) z[i] = (thickness[i] - mean[i]) / s;
   }
   return z;

@@ -30,8 +30,11 @@ export function DatasetList({
   onActivate,
   onMakeBase,
   onRemove,
+  extraItems,
 }: {
   rows: DatasetRow[];
+  /** Further menu entries of a row (e.g. "In den Patientenraum …" for standard-space datasets). */
+  extraItems?: (id: string) => { label: string; action: () => void }[];
   details: (id: string) => ReactNode;
   onToggleShown: (id: string) => void;
   onActivate: (id: string) => void;
@@ -111,6 +114,7 @@ export function DatasetList({
                   onOpenChange={(o) => setMenu(o ? r.id : null)}
                   items={[
                     ...(!r.isBase && !single ? [{ label: t("Als Basis der Ansicht"), action: () => onMakeBase(r.id) }] : []),
+                    ...(extraItems?.(r.id) ?? []),
                     { label: t("Datensatz entfernen"), action: () => onRemove(r.id), danger: true },
                   ]}
                 />
