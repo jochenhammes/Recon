@@ -73,6 +73,8 @@ export interface DynamicInfo {
   duration: number[];
   /** Where the timing comes from. */
   timeSource: "dicom" | "bids" | "nifti" | "manuell";
+  /** NIfTI without pixdim[4]: start/duration are placeholders (1 min per frame) until the user enters times. */
+  timesAssumed?: boolean;
   /** e.g. "Start relativ zum ersten Frame (Injektionszeit fehlt)". */
   note?: string;
   /** Result of the frame motion correction (already applied to `frames`). */

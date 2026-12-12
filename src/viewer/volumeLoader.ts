@@ -215,6 +215,7 @@ function niftiDynamic(buffer: ArrayBuffer, volume: Volume3D, sidecarJson?: strin
     start: frames.map((_, i) => i * step),
     duration: frames.map(() => step),
     timeSource: "nifti",
+    ...(tr > 0 ? {} : { timesAssumed: true }),
     note: tr > 0 ? t("Frame-Zeiten aus pixdim[4] (gleich lange Frames) – bitte prüfen oder Tabelle anpassen.") : t("Keine Frame-Zeiten im NIfTI – bitte Tabelle eingeben (oder BIDS-JSON mitladen)."),
   };
 }

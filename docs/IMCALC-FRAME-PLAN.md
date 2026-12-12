@@ -53,3 +53,13 @@
 
 - Ein 4D-Ergebnis (Teilmenge der Frames als neue 4D-Serie) und das Umsortieren von Frames.
 - Das Speichern einzelner Frames geht über den vorhandenen Export des neuen Datensatzes. Ein eigener 4D-Export entfällt.
+
+## Stand der Umsetzung
+
+- Umgesetzt wie geplant: `src/imcalc/frames.ts` (+ Tests), IMCALC-Modus „Frame“, Schnellzugriff *⋯ → Frame extrahieren …*,
+  Handbuch, README, i18n.
+- Zusätzlich: NIfTI ohne pixdim[4] bekommt beim Laden weiterhin 1 min je Frame als Platzhalter, jetzt aber mit Kennzeichen
+  `timesAssumed` – IMCALC zeigt dann keine (falschen) Zeiten und mittelt gleich gewichtet.
+- Browser-Test mit beiden CenTauR-Dateien: Frames einzeln, Einzelframe und Mittel 1–2 extrahiert; Werte an vier Stellen
+  identisch mit der Datei (nächster Voxel); Mittel 1–2 = Mittelbild des Originals; Z-Karte aus Frame 2 gegen
+  Mittelwert/SD Frame 1 rechnerisch korrekt; keine Konsolenfehler.

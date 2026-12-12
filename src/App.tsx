@@ -14,6 +14,7 @@ import { regionTable, smoothTripleWindow } from "./edit/tripleWindow";
 import { gaussianSmooth } from "./edit/filters";
 import { GlRenderer } from "./viewer/gl/renderer";
 import { type ImcalcJob, ImcalcPanel } from "./ui/ImcalcPanel";
+import { extractFrame, frameLabel, meanOfFrameRange } from "./imcalc/frames";
 import { combine, groupMeanSd, linear, product, quotient, zScore } from "./imcalc/imcalc";
 import { PROJECT_EXTENSION, ProjectError, loadProject, saveProject } from "./project/project";
 import { InfoText } from "./ui/Info";
@@ -870,7 +871,9 @@ function App() {
       setFocusView(st.focusView ?? "axial");
       setCursor(st.cursor ?? null);
       setUnitMode(st.unitMode ?? "raw");
-      setNormalizations(st.normalizations ?? (st.normalization ? [st.normalization] : []));
+      // Project files before several normalizations were kept hold a single `normalization`.
+      const legacy = (st as { normalization?: Normalization | null }).normalization;
+      setNormalizations(st.normalizations ?? (legacy ? [legacy] : []));
       setImportedInverses(st.importedInverses ?? []);
       setNormSubjectId(st.normSubjectId ?? null);
       setNormTemplateId(st.normTemplateId ?? null);
@@ -2874,6 +2877,8 @@ function App() {
   const [imcalcError, setImcalcError] = useState<string | null>(null);
   const [imcalcResults, setImcalcResults] = useState<string[]>([]);
   const imcalcInputs = entries.filter((e) => !e.dataset.atlas);
+  /** Opens IMCALC's frame mode for a 4D dataset (dataset list menu). */
+  const [imcalcRequest, setImcalcRequest] = useState<{ id: string; nonce: number } | null>(null);
 
   /** Result dataset on the grid (and in the space/placement) of `input`; returns its id. */
   function addImcalcResult(input: Entry, data: Float32Array, name: string, opts: { kind: string; unit: string; window?: [number, number]; lut?: LayerDisplay["lut"]; show: boolean }): string {
@@ -2885,6 +2890,7 @@ function App() {
       kindLabel: opts.kind,
       ...(opts.unit ? { valueUnit: opts.unit } : {}),
       ...(inStandard ? { derivedFrom: { name, source: { kind: "reconstruction" as const }, space: input.dataset.derivedFrom!.space, ...(input.dataset.derivedFrom!.normalizationKey ? { normalizationKey: input.dataset.derivedFrom!.normalizationKey } : {}) } } : {}),
+      ...(!inStandard && input.dataset.standardSpace ? { standardSpace: input.dataset.standardSpace } : {}),
     };
     const auto = defaultDisplay(vol);
     const lut = opts.lut ?? (input.display.lut === "gray" || input.display.lut === "labels" ? "hot" : input.display.lut);
@@ -2944,6 +2950,25 @@ function App() {
         );
         created.push(addImcalcResult(xs[0].e, r.mean, job.nameMean, { kind: "IMCALC", unit: xs[0].unit, show: true }));
         created.push(addImcalcResult(xs[0].e, r.sd, job.nameSd, { kind: "IMCALC", unit: xs[0].unit, lut: "hot", show: false }));
+      } else if (job.kind === "frame") {
+        const a = input(job.id);
+        const dyn = a.e.dataset.dynamic;
+        if (!dyn || dyn.frames.length < 2) throw new Error(tx("„{v}“ ist kein 4D-Datensatz.", { v: entryLabel(a.e) }));
+        if (dyn.frames[0].length !== a.e.dataset.current.data.length) throw new Error(tx("Die Frames passen nicht mehr zum Raster von „{v}“ (Datensatz bearbeitet?).", { v: entryLabel(a.e) }));
+        const kind = datasetModality(a.e.dataset);
+        const look = { window: a.e.display.window as [number, number], lut: a.e.display.lut === "labels" ? undefined : a.e.display.lut };
+        if (job.how === "range") {
+          setImcalcBusy("Frames");
+          created.push(addImcalcResult(a.e, meanOfFrameRange(dyn, job.from, job.to, a.x.scale), job.name, { kind, unit: a.unit, show: true, ...look }));
+        } else {
+          const list = job.how === "all" ? dyn.frames.map((_, i) => i) : [job.from];
+          for (const i of list) {
+            setImcalcBusy(tx("Frame {v}/{n}", { v: i + 1, n: dyn.frames.length }));
+            const name = job.how === "all" ? `${job.name} · Frame ${i + 1}` : job.name;
+            created.push(addImcalcResult(a.e, extractFrame(dyn, i, a.x.scale), name, { kind, unit: a.unit, show: i === list[0], ...look }));
+            if (job.how === "all") await new Promise((r) => setTimeout(r, 0));
+          }
+        }
       } else {
         const m = input(job.meanId), sd = input(job.sdId);
         const xs = job.ids.map(input);
@@ -3818,8 +3843,8 @@ function App() {
           onActivate={switchActive}
           onMakeBase={makeReference}
           onRemove={removeEntry}
-          extraItems={(id) =>
-            psSources.some((e) => e.id === id)
+          extraItems={(id) => [
+            ...(psSources.some((e) => e.id === id)
               ? [
                   {
                     label: tx("In den Patientenraum …"),
@@ -3830,8 +3855,19 @@ function App() {
                     },
                   },
                 ]
-              : []
-          }
+              : []),
+            ...((byId(id)?.dataset.dynamic?.frames.length ?? 0) > 1 && !byId(id)?.dataset.atlas
+              ? [
+                  {
+                    label: tx("Frame extrahieren …"),
+                    action: () => {
+                      setImcalcRequest({ id, nonce: Date.now() });
+                      setActiveTab("imcalc");
+                    },
+                  },
+                ]
+              : []),
+          ]}
         />
       )}
       {projectCard}
@@ -4663,6 +4699,7 @@ function App() {
               gridInfo: `${v.nx}×${v.ny}×${v.nz}, ${v.geometry.spacing.map((x) => x.toFixed(2)).join("×")} mm`,
               unit: unitFor(e).label,
               dynamic: !!e.dataset.dynamic,
+              ...(e.dataset.dynamic && e.dataset.dynamic.frames.length > 1 ? { frames: e.dataset.dynamic.frames.map((_, i) => frameLabel(e.dataset.dynamic!, i)) } : {}),
             };
           })}
           busy={!!imcalcBusy}
@@ -4673,6 +4710,7 @@ function App() {
             return e ? [{ id, label: entryLabel(e) }] : [];
           })}
           onRun={(job) => void runImcalc(job)}
+          request={imcalcRequest}
           onShow={(id) => {
             makeOverlay(id);
             setActiveId(id);

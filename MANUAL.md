@@ -1223,7 +1223,7 @@ Bildraum der Eingaben – anzeigen, exportieren (NIfTI, mit Patient-ID), im Proj
 - **Raster:** Rechnungen mit mehreren Datensätzen brauchen **dasselbe Raster** (gleiche Matrix und Geometrie, z. B. alle
   im MNI-Standardraum). Nicht passende Datensätze sind ausgegraut (Tooltip nennt das Raster). Daten verschiedener
   Patienten vorher normalisieren ([Abschnitt 6](#6-standardraum-mni-atlas-und-suvr)). Labelbilder sind ausgenommen;
-  dynamische Serien gehen mit ihrem Mittelbild ein.
+  dynamische Serien gehen mit ihrem Mittelbild ein (einzelne Frames über die Operation *Frame*).
 - **Einheit:** gerechnet wird mit den angezeigten Werten (SUV, wenn eingestellt; sonst Originalwerte).
 - **Werte** (Karte unter den Rechnungen): Werte des gewählten **Datensatzes** direkt ändern – *Werte ≥ Grenzwert
   ersetzen*, *Werte ≤ Grenzwert ersetzen*, *Werte in Bereich [a, b] ersetzen*, *Auf Bereich [min, max] begrenzen*,
@@ -1237,12 +1237,25 @@ Bildraum der Eingaben – anzeigen, exportieren (NIfTI, mit Patient-ID), im Proj
 | **Zwei Datensätze** | X₁, X₂ | a · X₁ + b · X₂ (a = 1, b = −1: Differenz), X₁ · X₂ oder X₁ / X₂ (Division durch ≈ 0 → 0) |
 | **Gruppe** | ≥ 2 Datensätze | voxelweiser **Mittelwert** und **Standardabweichung** (Stichprobe, n − 1) – zwei Datensätze |
 | **Z-Transformation** | N Individuen + Mittelwert- und SD-Karte einer Vergleichskohorte | N **Z-Karten** (Individuum − Mittelwert) / SD; Voxel mit SD ≈ 0 → 0 |
+| **Frame** | 1 4D-Datensatz | **ein Frame**, **alle Frames einzeln** oder das **Mittel von–bis** (zeitgewichtet; ohne Frame-Zeiten gleich gewichtet) als 3D-Datensätze |
 
 Ablauf Z-Karten: Kontrollen in den Standardraum bringen → *Gruppe* → Mittelwert- und SD-Karte; dann
 *Z-Transformation*: Patienten anhaken, die beiden Karten werden vorgeschlagen → **Z-Karten berechnen**. Die Z-Karten
 (Einheit „z“) erscheinen in **Blau–Weiß–Rot**, Fenster −4 … +4 (negativ = unter der Norm, z. B. Hypometabolismus);
 Differenzbilder ebenfalls mit symmetrischem Fenster. Namen werden vorgeschlagen und lassen sich ändern; die Karte
 *Ergebnisse* listet alle Ergebnisse der Sitzung (*einblenden*).
+
+**Frame** – einzelne Volumes aus 4D-Dateien. Eine 4D-NIfTI oder dynamische Serie wird als *ein* Datensatz geladen und
+zeigt das Mittelbild; das gilt auch für Dateien, die mehrere Karten in einem File bündeln (z. B. Mittelwert-Karten zweier
+Gruppen als Volume 1 und 2). *Frame* holt die einzelnen Volumes als eigene Datensätze heraus:
+- 4D-Datensatz wählen (angezeigt: Zahl der Frames und Raster) oder in der Datensatzliste *⋯ → Frame extrahieren …*.
+- *Ein Frame* (Liste mit Nummer und, falls bekannt, Zeit), *Alle einzeln* (Name je Frame mit „· Frame n“) oder
+  *Mittel von–bis* (z. B. ein statisches 50–70-min-Bild aus einer dynamischen Serie; gewichtet mit der Frame-Dauer, bei
+  NIfTI ohne Zeiten gleich gewichtet).
+- Die Ergebnisse liegen auf demselben Raster und an derselben Stelle wie das Original, mit derselben Einheit (bei SUV
+  bereits umgerechnet) und, falls vorhanden, demselben Standardraum-Vermerk. Sie stehen danach in allen IMCALC-Operationen
+  zur Verfügung – z. B. Volume 1 einer Mittelwert- und einer SD-Datei als Kohortenkarten der *Z-Transformation* – und
+  lassen sich exportieren und im Projekt speichern.
 
 ## 14. Bearbeiten
 
