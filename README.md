@@ -91,6 +91,9 @@ Impressum und Datenschutzerklärung: [Handbuch, Abschnitt 18](MANUAL.md#18-impre
   Parzellen, MIT); MIAL67-Thalamuskerne (Najdenovska et al. 2018, CC BY 4.0). Je Atlas eine `README-*.txt`.
 - Aufbereitung aller Vorlagen und Atlanten reproduzierbar mit `scripts/prepare-brain-assets.py` (Quellen mit
   SHA-256-Prüfsummen); Recherche und Lizenzen in [Hirnvorlagen-Quellen.md](Hirnvorlagen-Quellen.md).
+- `public/models/`: jeder Modellordner enthält `NOTICE.txt` (Quelle, Zitat, Änderungen) und den Lizenztext
+  (`LICENSE-Apache-2.0.txt` bzw. `LICENSE-CC-BY-4.0.txt`); Übersicht auch in `public/THIRD-PARTY-LICENSES.txt`.
+  Ein Test (`src/segmentation/modelLicenses.test.ts`) prüft, dass kein Modell ohne Lizenzdatei ausgeliefert wird.
 - `public/models/totalseg-total-3mm/`: TotalSegmentator „total“ 3 mm (Wasserthal et al., Radiology: AI 2023; nnU-Net),
   Apache 2.0, nach ONNX exportiert (`tools/totalseg-onnx/export.py`), siehe `NOTICE.txt`.
 - `public/models/totalseg-organs-1.5mm/`: TotalSegmentator-v2-Organmodell 1,5 mm (Dataset291), Apache 2.0, nach ONNX

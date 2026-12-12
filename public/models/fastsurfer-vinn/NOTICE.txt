@@ -6,3 +6,4 @@ methods - a solution for HighRes brain MRI. NeuroImage 2022;251:118933.
 Code and model weights: Apache License 2.0 (weights: Zenodo, doi:10.5281/zenodo.10390573).
 Converted to ONNX for Recon Studio (opset 17; MaxUnpool2d replaced by nearest upsampling x argmax mask,
 numerically identical; sagittal 51-class output mapped to 79 classes inside the graph). No retraining.
+Licence text: LICENSE-Apache-2.0.txt (this folder). Copyright: the FastSurfer authors (see the repository).
