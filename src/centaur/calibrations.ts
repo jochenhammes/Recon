@@ -36,9 +36,22 @@ export function mrCalibration(tracer: RouteCalibration["tracer"]): RouteCalibrat
  * PET-only route (`centaurPetRoute`: affine NMI to the mean tau-PET template of the tracer, ROI means on the template
  * grid), Level B on the GAAIN CenTauR reference data (CENTAUR-PLAN, Phase 2). Fitted on the out-of-fold SUVRs of a
  * 5-fold cross-validation (templates built without the test subjects), so the link holds for subjects not in the
- * template. Leave-one-out in CTR: see the plan (MK-6240 R² 0,93–0,98, SD ≈ 7,5 CTR in Meta Temporal).
+ * template. Leave-one-out in CTR: see the plan (MK-6240 R² 0,93–0,98, FTP 0,96–0,98; SD in Meta Temporal ≈ 7,5 / 7,8 CTR).
  */
 export const PET_CALIBRATIONS: RouteCalibration[] = [
+  {
+    route: "pet",
+    tracer: "FTP",
+    level: "B",
+    toStandard: {
+      Universal: { slope: 1.0389, intercept: -0.0313 },
+      MetaTemporal: { slope: 1.1543, intercept: -0.1595 },
+      MesialTemporal: { slope: 0.9425, intercept: 0.0795 },
+      Temporoparietal: { slope: 1.1021, intercept: -0.1012 },
+      Frontal: { slope: 0.9392, intercept: 0.0656 },
+    },
+    source: "GAAIN CenTauR FTP calibration data, n = 100, out-of-fold (Recon validation 12/2026)",
+  },
   {
     route: "pet",
     tracer: "MK6240",

@@ -123,6 +123,12 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   beim Lesen alter Projekte (einzelne `normalization`) behoben. Centiloid-MR-Pfad im Browser nachgeprüft (GAAIN-FBB-
   Projekt, FBB 90–110 min, ganzes Kleinhirn): Y1001 −2,0 CL (veröffentlicht −1,1), 2002 8,3 (10,5), 1026 56,7 (45,2;
   identisch vor dem Merge, bekannte Einzelabweichung), 1022 147,4 (146,8). Plan für Phase 2 präzisiert.
+- 12.12.2026: **Phase 2 abgeschlossen: PET-only erreicht Level B für MK-6240 und FTP** (5-fach kreuzvalidiert, Ergebnisse
+  unter Phase 2). Beste Variante: affin, NMI, Vorlage = Mittel aller Probanden; nichtlineare Verformung verworfen. App:
+  Weg „PET-only“ im CenTauR-Panel (`src/centaur/petRoute.ts`, identisch zur Variante `affine-all-nmi` im Runner),
+  Vorlage vom Anwender geladen, Level-B-Kalibrierung aus den Out-of-fold-Werten (`PET_CALIBRATIONS`). Browser:
+  MK-6240 Proband 31 Meta 128,6 CTR (Standard 135,0), FTP AD01 Meta 59,2 (63,7), gleiche Stadien und Tau-Gruppen,
+  etwa 20 s je Lauf. `main` gemergt (SPECT-Rekonstruktion, Startbildschirm).
 
 ## Hintergrund
 
@@ -240,10 +246,11 @@ Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centil
     die Ergebnisse es nahelegen.
 - **Keine Zirkularität:** 5-fache Kreuzvalidierung, nach Gruppe geschichtet; Testprobanden fließen nie in ihre Vorlage
   ein. Nur die in der App mitgelieferte Vorlage entstünde aus allen Probanden (GAAIN-Freigabe nötig, siehe Offene Punkte).
-- **Normalisierung ohne MRT**, Varianten (`scripts/centaur/petOnly.test.ts`):
-  1. `affine`: PET → g affin (NMI mit Grobsuche, dann NCC in der Hirnmaske);
-  2. `warp`: zusätzlich DCT-Verformung auf PET-Intensität gegen g;
-  3. `warp-adapt`: Verformung gegen g + a·c, a je Proband geschätzt.
+- **Normalisierung ohne MRT**, Varianten `<Art>-<Vorlage>-<Kosten>` (`scripts/centaur/petOnly.test.ts`):
+  - Art `affine` (NMI-Grobsuche, dann Kostenfunktion in der Hirnmaske), `warp` (+ DCT-Verformung auf PET-Intensität),
+    `warpa` (+ adaptive Komponente);
+  - Vorlage `neg` (Mittel der Negativen), `all` (Mittel aller), `pick` (neg oder pos, je nach besserer Kostenfunktion);
+  - Kosten `ncc` oder `nmi`.
 - **Messung** auf dem Vorlagenraster (es gibt kein subjekteigenes Gewebe): ROI-Mittel direkt (`grid`) und ROI ∩
   Gewebemaske der Vorlage (GM + WM ≥ 0,5, `gm`); Referenz ungeschnitten.
 - **Bewertung** gegen SUVRStd:
@@ -251,9 +258,26 @@ Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centil
   - **Level B:** PET-only-SUVR → SUVRStd linear, Leave-one-out über die Out-of-fold-Werte, dann CTR; Bericht Steigung,
     Achsenabschnitt, R², Bias, SD und ICC je ROI; Ziel R² > 0,7 in allen ROIs, praktisch SD nahe der MR-Route
     (3,6–6 CTR bei FTP).
-- **App** (wenn Level B erreicht): Route „PET-only“ im CenTauR-Panel mit eigener Level-B-Kalibrierung je Tracer. Die
+- **Ergebnisse (12.12.2026)**, Leave-one-out-Level-B über die Out-of-fold-Werte, R² in CTR / SD Meta Temporal / ICC:
+
+  | Variante | MK-6240 (n = 50) | FTP (n = 100) |
+  |---|---|---|
+  | `affine-all-nmi` | 0,93–0,98 / 7,5 / 0,97–0,99 | 0,96–0,98 / 7,8 / 0,98–0,99 |
+  | `affine-pick-nmi` | 0,97 (Meta) / 8,9 | 0,98 (Meta) / 7,7 |
+  | `affine-all-ncc` | 0,94–0,95 / 11,9 | 0,97 (Meta) / 9,1 |
+  | `warp-all-nmi` | 0,81–0,84 / 20,0 | 0,96 (Meta) / 11,3 |
+
+  - Erster Lauf (NCC gegen die Negativ-Vorlage): R² 0,56 bei MK-6240, Verformung ≈ 0,1 – das Tau-Muster zieht die
+    Registrierung; NMI gegen das Mittel aller behebt das.
+  - Roh (ohne Kalibrierung) wird Level A knapp verfehlt (MK-6240 Steigung 0,96–0,98, R² 0,94–0,98; FTP Steigung
+    0,85–1,04); mit Level-B-Link mittlere Abweichung ≈ 0 CTR.
+  - `:gm` (ROI ∩ Gewebe der Vorlage) ändert praktisch nichts; die App misst ungeschnitten.
+  - Streuung etwa doppelt so groß wie bei der MR-Route (3,6–6 CTR); für Positivität und Staging nahe den Cut-points
+    entsprechend vorsichtig lesen.
+- **App** (umgesetzt): Route „PET-only“ im CenTauR-Panel mit eigener Level-B-Kalibrierung je Tracer. Die
   Vorlagen sind GAAIN-Derivate: bis zur Freigabe nur als vom Anwender selbst erzeugte Datei ladbar (Skript erzeugt sie
-  lokal), nicht mitgeliefert.
+  lokal), nicht mitgeliefert. Akzeptiert werden das Mittelbild (3D) oder die 4D-Datei neg/pos des Vorlagen-Skripts,
+  aus der das Mittel aller nach den Gruppengrößen der Beschreibung (`n=15/35`) gebildet wird.
 
 ## Phase 3 – CT-Route (≈ 2–3 Tage Code)
 

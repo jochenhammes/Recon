@@ -11,6 +11,7 @@ import { t, tk } from "../i18n";
 
 /** Validation of the PET-only route per tracer (CENTAUR-PLAN Phase 2, 5-fold cross-validation on the GAAIN data). */
 const PET_NOTES: Partial<Record<Tracer, string>> = {
+  FTP: tk("Level B (GAAIN-Referenzdaten, n = 100, kreuzvalidiert): R² 0,96–0,98 zur Standardmethode, Streuung im Meta-Temporal-ROI etwa ± 8 CTR (1 SD)."),
   MK6240: tk("Level B (GAAIN-Referenzdaten, n = 50, kreuzvalidiert): R² 0,93–0,98 zur Standardmethode, Streuung im Meta-Temporal-ROI etwa ± 7,5 CTR (1 SD)."),
 };
 
@@ -214,7 +215,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
       )}
       <p className="tool-hint">
         {t(
-          "PET affin auf die Tau-PET-Vorlage (NMI), ROIs im MNI-Raum gemessen, SUVR über die Level-B-Kalibrierung auf die Standardmethode abgebildet. Ohne nichtlineare Verformung: Sie zieht das Tau-Muster zur Vorlage und überschätzt. Dauer: etwa eine Minute.",
+          "PET affin auf die Tau-PET-Vorlage (NMI), ROIs im MNI-Raum gemessen, SUVR über die Level-B-Kalibrierung auf die Standardmethode abgebildet. Ohne nichtlineare Verformung: Sie zieht das Tau-Muster zur Vorlage und überschätzt. Dauer: unter einer Minute.",
         )}
       </p>
         </>
