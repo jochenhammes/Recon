@@ -1,0 +1,14 @@
+MOOSE 3 model weights (clin_ct_organs) – Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Licence text: https://creativecommons.org/licenses/by/4.0/legalcode
+Summary:      https://creativecommons.org/licenses/by/4.0/
+
+Attribution: MOOSE – ENHANCE-PET / Quantitative Imaging and Medical Physics (QIMP), Medical University of Vienna.
+Shiyam Sundar LK et al. Fully automated, semantic segmentation of whole-body 18F-FDG PET/CT images based on
+data-centric artificial intelligence. J Nucl Med 2022;63(12):1941-1948. https://github.com/ENHANCE-PET/MOOSE
+
+Changes made for Recon Studio: the nnU-Net weights (fold "all") were converted to ONNX; ConvTranspose3d is
+expressed as convolution + pixel shuffle and the output head returns the top-3 classes. The learned weights were not
+changed or retrained.
+
+No warranties are given. The licence does not grant trademark, publicity, privacy or similar rights.

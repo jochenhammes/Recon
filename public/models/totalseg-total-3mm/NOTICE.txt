@@ -6,3 +6,4 @@ License: Apache License 2.0 (the "total" task is "openly available for any usage
 Please cite: Wasserthal J. et al., TotalSegmentator: Robust Segmentation of 104 Anatomic Structures in CT Images.
 Radiology: Artificial Intelligence 2023;5(5):e230024. https://doi.org/10.1148/ryai.230024
 nnU-Net: Isensee F. et al., Nature Methods 2021;18:203–211 (Apache License 2.0).
+Licence text: LICENSE-Apache-2.0.txt (this folder). Copyright: the TotalSegmentator authors (see the repository).

@@ -170,3 +170,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+###############################################################################
+Bundled segmentation models (public/models/) – each folder holds NOTICE.txt
+(source, citation, changes) and the licence text.
+###############################################################################
+
+===============================================================================
+FastSurferVINN (aparc.DKTatlas+aseg) – Apache License 2.0
+===============================================================================
+Deep-MI, DZNE – https://github.com/Deep-MI/FastSurfer; checkpoints v2.0.0,
+Zenodo doi:10.5281/zenodo.10390573 (Apache-2.0). Converted to ONNX, weights unchanged.
+Licence text: models/fastsurfer-vinn/LICENSE-Apache-2.0.txt
+
+===============================================================================
+TotalSegmentator "total" (3 mm, Dataset297; 1.5 mm organs, Dataset291) – Apache License 2.0
+===============================================================================
+Wasserthal J et al., Radiology: AI 2023 – https://github.com/wasserth/TotalSegmentator,
+weights v2.0.0 ("total" task: openly available for any usage, Apache-2.0). Converted to ONNX,
+weights unchanged. Licence text: models/totalseg-total-3mm/LICENSE-Apache-2.0.txt,
+models/totalseg-organs-1.5mm/LICENSE-Apache-2.0.txt
+
+===============================================================================
+MOOSE 3 clin_ct_organs (1.5 mm) – Creative Commons Attribution 4.0 (CC BY 4.0)
+===============================================================================
+ENHANCE-PET / QIMP, Medical University of Vienna – https://github.com/ENHANCE-PET/MOOSE;
+Shiyam Sundar LK et al., J Nucl Med 2022. Converted to ONNX, weights unchanged.
+https://creativecommons.org/licenses/by/4.0/ – models/moose-organs-1.5mm/LICENSE-CC-BY-4.0.txt

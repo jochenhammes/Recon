@@ -281,4 +281,9 @@ export const app: Record<string, string> = {
   "{name}: FSL-Matrix als affine Normalisierung von „{displayName}“ auf {template} übernommen.": "{name}: FSL matrix used as affine normalization of “{displayName}” to {template}.",
   " Als Gegenrichtung (Standardraum → Subjekt) gelesen und invertiert.": " Read as the reverse direction (standard space → subject) and inverted.",
   "FSL-Matrix nicht lesbar: {v}": "FSL matrix not readable: {v}",
+  "„{v}“ ist kein 4D-Datensatz.": "“{v}” is not a 4D dataset.",
+  "Die Frames passen nicht mehr zum Raster von „{v}“ (Datensatz bearbeitet?).": "The frames no longer match the grid of “{v}” (dataset edited?).",
+  "Frame {v}/{n}": "Frame {v}/{n}",
+  "Frame extrahieren …": "Extract frame …",
+  "Frame {v} gibt es nicht (1–{n}).": "Frame {v} does not exist (1–{n}).",
 };

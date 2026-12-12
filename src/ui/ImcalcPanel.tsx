@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { parseInput } from "../components/format";
 import { Card } from "./Card";
 
 import { t, tk } from "../i18n";
-import { T } from "../i18n/T";
+import { T } from "../i18n/Trans";
 export interface ImcalcDataset {
   id: string;
   label: string;
@@ -15,13 +15,17 @@ export interface ImcalcDataset {
   /** Display unit of the values (e.g. SUV, HU). */
   unit: string;
   dynamic: boolean;
+  /** Frame labels of a 4D dataset ("Frame 2 (5–10 min)"); undefined for 3D data. */
+  frames?: string[];
 }
 
 export type ImcalcJob =
   | { kind: "linear"; id: string; a: number; b: number; name: string }
   | { kind: "pair"; id1: string; id2: string; op: "sum" | "product" | "quotient"; a: number; b: number; name: string }
   | { kind: "group"; ids: string[]; nameMean: string; nameSd: string }
-  | { kind: "z"; ids: string[]; meanId: string; sdId: string; suffix: string };
+  | { kind: "z"; ids: string[]; meanId: string; sdId: string; suffix: string }
+  /** Frames of a 4D dataset as 3D datasets: one frame, every frame, or the (time-weighted) mean of a range (0-based). */
+  | { kind: "frame"; id: string; how: "one" | "all" | "range"; from: number; to: number; name: string };
 
 type Mode = ImcalcJob["kind"];
 
@@ -30,6 +34,7 @@ const MODES: [Mode, string][] = [
   ["pair", tk("Zwei Datensätze")],
   ["group", tk("Gruppe")],
   ["z", "Z-Transformation"],
+  ["frame", "Frame"],
 ];
 
 const num = (s: string, fallback: number) => {
@@ -47,6 +52,8 @@ export function ImcalcPanel(props: {
   results: { id: string; label: string }[];
   onRun: (job: ImcalcJob) => void;
   onShow: (id: string) => void;
+  /** Opens the frame mode for a dataset (from the dataset list); `nonce` changes per request. */
+  request?: { id: string; nonce: number } | null;
 }) {
   const ds = props.datasets;
   const byId = (id: string) => ds.find((d) => d.id === id);
@@ -68,8 +75,32 @@ export function ImcalcPanel(props: {
   const [sdId, setSdId] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [name2, setName2] = useState<string | null>(null);
+  // Frame
+  const [frId, setFrId] = useState("");
+  const [frHow, setFrHow] = useState<"one" | "all" | "range">("one");
+  const [frOne, setFrOne] = useState(0);
+  const [frFrom, setFrFrom] = useState(0);
+  const [frTo, setFrTo] = useState(-1); // −1: last frame
+  const req = props.request;
+  useEffect(() => {
+    if (!req) return;
+    setMode("frame");
+    setFrId(req.id);
+    setFrOne(0);
+    setFrFrom(0);
+    setFrTo(-1);
+    setName(null);
+  }, [req?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lin = byId(linId) ?? ds[0];
+  const fourD = ds.filter((d) => d.frames && d.frames.length > 1);
+  const fr = byId(frId)?.frames ? byId(frId) : fourD[0];
+  const nFr = fr?.frames?.length ?? 0;
+  const clampFr = (i: number) => Math.max(0, Math.min(nFr - 1, i));
+  const one = clampFr(frOne);
+  const toRaw = frTo < 0 ? nFr - 1 : clampFr(frTo);
+  const from = Math.min(clampFr(frFrom), toRaw), to = Math.max(clampFr(frFrom), toRaw);
+
   const d1 = byId(p1) ?? ds[0];
   const sameGrid = (key: string | undefined) => ds.filter((d) => !key || d.gridKey === key);
   const d2 = byId(p2) && byId(p2)!.gridKey === d1?.gridKey ? byId(p2) : sameGrid(d1?.gridKey).find((d) => d.id !== d1?.id);
@@ -92,7 +123,13 @@ export function ImcalcPanel(props: {
           : `${d1?.short ?? "X1"} ${opLabel} ${d2?.short ?? "X2"}`
         : mode === "group"
           ? t("Gruppe-Mittelwert (n={length})", { length: group.length })
-          : "_z";
+          : mode === "frame"
+            ? frHow === "one"
+              ? `${fr?.short ?? "X"} · Frame ${one + 1}`
+              : frHow === "range"
+                ? `${fr?.short ?? "X"} · Frames ${from + 1}–${to + 1}`
+                : (fr?.short ?? "X")
+            : "_z";
   const suggested2 = t("Gruppe-SD (n={length})", { length: group.length });
   const outName = name ?? suggested;
 
@@ -139,6 +176,10 @@ export function ImcalcPanel(props: {
     if (group.length < 2) hint = t("Mindestens 2 Datensätze anhaken.");
     else job = { kind: "group", ids: group.map((d) => d.id), nameMean: outName, nameSd: name2 ?? suggested2 };
   }
+  if (mode === "frame") {
+    if (!fr) hint = t("Keine 4D-Datensätze geladen.");
+    else job = { kind: "frame", id: fr.id, how: frHow, from: frHow === "one" ? one : from, to: frHow === "one" ? one : to, name: outName };
+  }
   if (mode === "z") {
     if (!zs.length) hint = "Individuen anhaken.";
     else if (!mean || !sd) hint = t("Mittelwert- und SD-Karte der Vergleichskohorte wählen (gleiches Raster).");
@@ -158,6 +199,7 @@ export function ImcalcPanel(props: {
             <p>
               {t("Linear: a·X + b · Zwei Datensätze: a·X₁ + b·X₂, X₁·X₂ oder X₁/X₂ (Division durch ≈ 0 ergibt 0) · Gruppe: voxelweiser Mittelwert und Stichproben-SD (n − 1) · Z-Transformation: (Individuum − Mittelwert)/SD je Individuum; Voxel mit SD ≈ 0 ergeben 0.")}
             </p>
+            <p>{t("Frame: einzelne Volumes einer 4D-Datei (dynamische Serie oder mehrere Karten in einer NIfTI-Datei) als eigene 3D-Datensätze – ein Frame, alle einzeln oder das zeitgewichtete Mittel eines Bereichs. Die Ergebnisse stehen danach in allen Operationen zur Verfügung.")}</p>
           </>
         }
       >
@@ -246,10 +288,86 @@ export function ImcalcPanel(props: {
           </>
         )}
 
+        {mode === "frame" && ds.length > 0 && (
+          <>
+            {fourD.length > 0 &&
+              select(
+                fr?.id,
+                (id) => {
+                  setFrId(id);
+                  setFrOne(0);
+                  setFrFrom(0);
+                  setFrTo(-1);
+                  setName(null);
+                },
+                fourD,
+                t("4D-Datensatz"),
+              )}
+            {fr && <p className="tool-hint">{t("{n} Frames, {gridInfo}", { n: nFr, gridInfo: fr.gridInfo })}</p>}
+            {fr && (
+              <div className="segmented-control" role="group" aria-label={t("Auswahl")}>
+                {(
+                  [
+                    ["one", t("Ein Frame")],
+                    ["all", t("Alle einzeln")],
+                    ["range", t("Mittel von–bis")],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    className={frHow === k ? "active" : ""}
+                    disabled={props.busy}
+                    onClick={() => {
+                      setFrHow(k);
+                      setName(null);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {fr && frHow === "one" && (
+              <label className="field">
+                Frame
+                <select value={one} disabled={props.busy} onChange={(e) => (setFrOne(Number(e.target.value)), setName(null))}>
+                  {fr.frames!.map((l, i) => (
+                    <option key={i} value={i}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {fr && frHow === "range" && (
+              <div className="inline-fields">
+                {(
+                  [
+                    [t("von"), from, setFrFrom],
+                    [t("bis"), to, setFrTo],
+                  ] as const
+                ).map(([label, value, set]) => (
+                  <label key={label} className="field">
+                    {label}
+                    <select value={value} disabled={props.busy} onChange={(e) => (set(Number(e.target.value)), setName(null))}>
+                      {fr.frames!.map((l, i) => (
+                        <option key={i} value={i}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            )}
+            {fr && frHow === "range" && <p className="tool-hint">{t("Zeitgewichtetes Mittel (ohne Frame-Zeiten: gleich gewichtet).")}</p>}
+          </>
+        )}
+
         {ds.length > 0 && (
           <>
             <label className="field">
-              {mode === "z" ? t("Namenszusatz der Z-Karten (an den Namen des Individuums)") : mode === "group" ? t("Name der Mittelwert-Karte") : t("Name des Ergebnisses")}
+              {mode === "z" ? t("Namenszusatz der Z-Karten (an den Namen des Individuums)") : mode === "group" ? t("Name der Mittelwert-Karte") : mode === "frame" && frHow === "all" ? t("Name (je Frame mit „· Frame n“)") : t("Name des Ergebnisses")}
               <input value={outName} disabled={props.busy} onChange={(e) => setName(e.target.value)} />
             </label>
             {mode === "group" && (
@@ -260,7 +378,7 @@ export function ImcalcPanel(props: {
             )}
             {hint && <p className="tool-hint">{hint}</p>}
             <button className="primary-btn" disabled={props.busy || !job} onClick={() => job && props.onRun(job)}>
-              {props.busy ? t("Wird berechnet …") : mode === "z" && zs.length > 1 ? t("{length} Z-Karten berechnen", { length: zs.length }) : t("Berechnen")}
+              {props.busy ? t("Wird berechnet …") : mode === "z" && zs.length > 1 ? t("{length} Z-Karten berechnen", { length: zs.length }) : mode === "frame" ? (frHow === "all" ? t("{n} Frames extrahieren", { n: nFr }) : t("Extrahieren")) : t("Berechnen")}
             </button>
           </>
         )}
