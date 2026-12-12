@@ -208,7 +208,7 @@ const CT_PIPELINE_WARNING = () =>
 
 function spaceSuffix(e: Entry): string {
   const d = e.dataset.derivedFrom;
-  return d && !d.label && d.space !== "nativ" ? " · MNI" : "";
+  return (d && !d.label && d.space !== "nativ") || (!d && e.dataset.standardSpace) ? " · MNI" : "";
 }
 function baseName(e: Entry): string {
   const d = e.dataset.derivedFrom;
@@ -216,12 +216,17 @@ function baseName(e: Entry): string {
 }
 
 /** Standard space of a dataset (transferred datasets, templates and atlases of the catalogue); undefined = patient space. */
+/** Space of the GAAIN Centiloid VOIs (SPM8 avg152T1 grid – close to, not identical with, MNI152 2009c). */
+const CENTILOID_VOI_SPACE = "MNI (SPM avg152)";
+/** Space of an own atlas loaded in the atlas card (MNI variant unknown). */
+const OWN_ATLAS_SPACE = "MNI";
+
 function entrySpace(e: Entry): string | undefined {
   const d = e.dataset;
   if (d.derivedFrom && d.derivedFrom.space !== "nativ") return d.derivedFrom.space;
   const cat = d.catalogId ? CATALOG.find((c) => c.id === d.catalogId) : undefined;
   if (cat) return cat.space;
-  return d.template ? d.template.name : undefined;
+  return d.template ? d.template.name : d.standardSpace;
 }
 
 function entryLabel(e: Entry): string {
@@ -2339,7 +2344,7 @@ function App() {
   }
 
   /** Adds the VOIs as a label dataset (1 = ctx, 2 = whole cerebellum, 3 = pons) for visual QC. */
-  function showCentiloidVois() {
+  function showCentiloidVois(): Entry | undefined {
     if (!centiloidVois) return;
     const base = centiloidVois.volumes.ctx!;
     const labels = new Float32Array(base.data.length);
@@ -2350,8 +2355,19 @@ function App() {
       for (let i = 0; i < labels.length; i++) if (v.data[i] > 0.5) labels[i] = value;
     }
     const table = new Map([[1, tx(VOI_LABELS.ctx)], [2, tx(VOI_LABELS.WhlCbl)], [3, VOI_LABELS.Pons], [4, tx("Hirnstamm (WhlCblBrnStm ohne Kleinhirn)")]]);
+    const existing = entries.find((e) => e.dataset.atlas && e.dataset.standardSpace === CENTILOID_VOI_SPACE && e.dataset.current.data.length === labels.length);
+    if (existing) return existing;
     const d = createDataset(base.withData(labels), { kind: "reconstruction" }, "Centiloid-VOIs");
-    addDataset({ ...d, atlas: { name: tx("Centiloid-VOIs (GAAIN)"), labels: table } });
+    return addDataset({ ...d, atlas: { name: tx("Centiloid-VOIs (GAAIN)"), labels: table }, standardSpace: CENTILOID_VOI_SPACE });
+  }
+
+  /** Centiloid VOIs as label dataset, preselected for the back transformation (card 3 of the normalization tab). */
+  function centiloidVoisToPatientSpace() {
+    const e = showCentiloidVois();
+    if (!e) return;
+    setPsSelected([e.id]);
+    setPsDeformationId(null);
+    setActiveTab("normalization");
   }
 
   /** VOI means, SUVR, CL and plausibility warnings for a dataset in MNI space. */
@@ -2664,7 +2680,8 @@ function App() {
       const d = createDataset(loaded.volume, loaded.source, known ? known.entry.name : image.name);
       const atlas = labels || !loaded.atlas ? atlasFromLabels(loaded.volume.data, known ? known.entry.name : image.name.replace(/\.nii(\.gz)?$/i, ""), labels) : loaded.atlas;
       if (known) atlas.attribution = tx("{attribution} Lizenz: {name}.", { attribution: known.entry.attribution, name: known.entry.license.name });
-      addDataset({ ...d, atlas, catalogId: known?.entry.id });
+      // The atlas card asks for a label image in standard space: unknown atlases are marked as such (back transformation).
+      addDataset({ ...d, atlas, catalogId: known?.entry.id, ...(known ? {} : { standardSpace: OWN_ATLAS_SPACE }) });
       return { catalogId: known?.entry.id, files: [image, ...(table ? [table] : [])] };
     } catch (e) {
       setAtlasError(e instanceof Error ? e.message : String(e));
@@ -4426,7 +4443,8 @@ function App() {
             : null
         }
         onLoadVois={(f) => void loadCentiloidVois(f)}
-        onShowVois={showCentiloidVois}
+        onShowVois={() => void showCentiloidVois()}
+        onVoisToPatient={centiloidVoisToPatientSpace}
         pets={[...subjectCandidates, ...entries.filter((e) => inStandardSpace(e) && !e.dataset.atlas && !e.dataset.template)]
           .filter((e) => !isAnatomical(unitSource(e.dataset)))
           .map((e) => {

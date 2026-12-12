@@ -768,4 +768,6 @@ export const ui: Record<string, string> = {
   "Matrix speichern": "Save matrix",
   "Inverse Matrix speichern": "Save inverse matrix",
   "FSL-Matrix laden": "Load FSL matrix",
+  "Öffnet „3 · Zurück in den Patientenraum“ mit den VOIs als Quelle (z. B. zur Kontrolle der VOI-Lage auf dem T1 oder PET).": "Opens “3 · Back into the patient space” with the VOIs as source (e.g. to check the VOI placement on the T1 or PET).",
+  "VOIs in den Patientenraum …": "VOIs into the patient space …",
 };
