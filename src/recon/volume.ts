@@ -54,3 +54,16 @@ export function reverseSlices(data: Float32Array, slices: number, sliceSize: num
   for (let k = 0; k < slices; k++) out.set(data.subarray(k * sliceSize, (k + 1) * sliceSize), (slices - 1 - k) * sliceSize);
   return out;
 }
+
+/** Copy of a slice-major stack (`n × n` slices) mirrored in x and/or y within every slice. */
+export function mirrorSlices(data: Float32Array, n: number, mirrorX: boolean, mirrorY: boolean): Float32Array {
+  if (!mirrorX && !mirrorY) return data;
+  const out = new Float32Array(data.length);
+  const plane = n * n;
+  for (let base = 0; base < data.length; base += plane)
+    for (let y = 0; y < n; y++) {
+      const sy = mirrorY ? n - 1 - y : y;
+      for (let x = 0; x < n; x++) out[base + y * n + x] = data[base + sy * n + (mirrorX ? n - 1 - x : x)];
+    }
+  return out;
+}

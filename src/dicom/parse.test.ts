@@ -340,3 +340,40 @@ describe("head–foot direction of the projection rows", () => {
   it("column direction towards the head (0,0,1): first row is caudal", () => expect(build([1, 0, 0, 0, 0, 1]).firstRowCranial).toBe(false));
   it("no orientation: projections are assumed head up", () => expect(build().firstRowCranial).toBe(true));
 });
+
+describe("in-plane orientation from the detector row direction", () => {
+  type Iop = [number, number, number, number, number, number];
+  const build = (heads: { start: number; iop: Iop }[]) =>
+    parseSpectDicom(
+      buildSyntheticNmDicom({
+        rows: 2,
+        cols: 2,
+        pixelSpacingMm: [4, 4],
+        detectorVector: heads.flatMap((_, d) => [d, d]),
+        frameValues: heads.flatMap(() => [1, 1]),
+        numDetectors: heads.length,
+        rotationGroups: [{ startAngleDeg: heads[0].start, angularStepDeg: 10, direction: "CW", framesInRotation: 2 }],
+        rotationVector: heads.flatMap(() => [1, 1]),
+        angularViewVector: heads.flatMap(() => [1, 2]),
+        detectorInfo: heads.map((h) => ({ startAngleDeg: h.start, imageOrientationPatient: h.iop })),
+      }),
+      "x.dcm",
+    );
+  it("opposed heads at 180°/0° with rows towards left/right (DaTscan export): x mirrored, y kept", () => {
+    const s = build([
+      { start: -180, iop: [1, 0, 0, 0, 0, -1] },
+      { start: 0, iop: [-1, 0, 0, 0, 0, -1] },
+    ]);
+    expect(s.mirrorX).toBe(true);
+    expect(s.mirrorY).toBe(false);
+  });
+  it("rows along the model direction at 0°: no mirroring", () => {
+    const s = build([{ start: 0, iop: [1, 0, 0, 0, 0, -1] }]);
+    expect(s.mirrorX).toBe(false);
+    expect(s.mirrorY).toBe(false);
+  });
+  it("head at 90° with rows towards anterior: y mirrored", () => {
+    expect(build([{ start: 90, iop: [0, -1, 0, 0, 0, -1] }]).mirrorY).toBe(true);
+    expect(build([{ start: 90, iop: [0, 1, 0, 0, 0, -1] }]).mirrorY).toBe(false);
+  });
+});

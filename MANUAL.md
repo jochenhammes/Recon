@@ -166,8 +166,10 @@ Karte **Projekt** im Bereich *Daten*:
    - **OSEM** mit Subsets und Iterationen.
 5. Optional **Schwächungskorrektur** (siehe unten).
 6. **Rekonstruieren** – Fortschrittsbalken, *Abbrechen* möglich. Das Ergebnis wird als SPECT-Datensatz angelegt.
-   Die Schichtreihenfolge (Kopf oben) folgt der *ImageOrientationPatient* der Projektionen; ohne Angabe wird
-   angenommen, dass die erste Bildzeile kopfwärts liegt.
+   Die Orientierung folgt der *ImageOrientationPatient* der Projektionen: Die Schichtreihenfolge (Kopf oben) aus der
+   Spaltenrichtung – ohne Angabe wird angenommen, dass die erste Bildzeile kopfwärts liegt –, die Seiten (links/rechts,
+   vorn/hinten) aus der Zeilenrichtung der Detektorköpfe bei ihrem Startwinkel. Ohne Orientierungsangabe wird nicht
+   gespiegelt; dann die Seitenlage an einem Datensatz mit bekannter Seite (Marker, Phantom) prüfen.
 
 **Schwächungskorrektur nach Chang (1. Ordnung).** Ohne Korrektur werden Aktivitäten im Körperinneren unterschätzt
 (tiefe Strukturen zu schwach, Rand zu hell). Mit *Chang (gleichförmiges μ)* wird nach der Rekonstruktion jeder Voxel

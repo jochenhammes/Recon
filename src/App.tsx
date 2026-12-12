@@ -126,7 +126,7 @@ import { mergeProjectionSets, parseSpectDicom } from "./dicom/parse";
 import { ReconControls } from "./components/ReconControls";
 import { ExportPanel } from "./components/ExportPanel";
 import { buildSinogram } from "./recon/sinogram";
-import { type ReconParams, reverseSlices } from "./recon/volume";
+import { type ReconParams, mirrorSlices, reverseSlices } from "./recon/volume";
 import { changFactorsParallel, reconstructVolume } from "./workers/workerPool";
 import { bodyContour } from "./recon/contour";
 import { type ColorLut, Volume3D, migrateLut } from "./viewer/volume";
@@ -1171,7 +1171,11 @@ function App() {
         recon = Float32Array.from(recon, (v, i) => v * factors[i]);
       }
       // Slice index must run feet → head (identity geometry, LPS); projections usually store the head in row 0.
-      const flip = (d: Float32Array) => (projectionSet.firstRowCranial ? reverseSlices(d, nz, n * n) : d);
+      // In-plane: mirror x/y where the detector orientation disagrees with the projector's angle convention.
+      const flip = (d: Float32Array) => {
+        const m = mirrorSlices(d, n, projectionSet.mirrorX, projectionSet.mirrorY);
+        return projectionSet.firstRowCranial ? reverseSlices(m, nz, n * n) : m;
+      };
       const vol = new Volume3D(flip(recon), nz, n, n, voxelSpacingMm);
       const name = projectionSet.meta.sourceFileName;
       const entry = addDataset(createDataset(vol, { kind: "reconstruction", reconParams: params }, name));

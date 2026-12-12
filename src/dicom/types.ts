@@ -26,6 +26,9 @@ export interface SpectProjectionSet {
    * that the slice index runs from feet to head.
    */
   firstRowCranial: boolean;
+  /** Mirror the reconstructed slices in x (patient left–right) / y (anterior–posterior), from the detector orientation. */
+  mirrorX: boolean;
+  mirrorY: boolean;
   /** Free-text summary fields for display purposes. */
   meta: {
     patientId?: string;

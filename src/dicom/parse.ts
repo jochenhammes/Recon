@@ -235,6 +235,29 @@ function detectorColumnFlips(detectorInfos: DetectorInfo[], numDetectors: number
   return flips;
 }
 
+/**
+ * In-plane orientation of the reconstruction from the detector geometry. The projector assumes that at
+ * projection angle θ the detector columns run along (cos θ, sin θ) in the image plane, whose x/y axes are
+ * patient LPS x (left) / y (posterior). The row direction (ImageOrientationPatient) of a detector head at its first
+ * frame tells the true column direction; if its x (y) component points against the model's at that angle, the image
+ * x (y) axis comes out mirrored. Only components the angle makes informative are judged (|cos θ| resp. |sin θ| > 0.5);
+ * without orientation nothing is mirrored.
+ */
+function inPlaneMirror(detectorInfos: DetectorInfo[], detectorVector: number[], angles: number[], columnFlips: boolean[]): { mirrorX: boolean; mirrorY: boolean } {
+  let mirrorX: boolean | undefined, mirrorY: boolean | undefined;
+  detectorInfos.forEach((info, d) => {
+    const r = info.rowDirection;
+    const i = detectorVector.indexOf(d);
+    if (!r || i < 0) return;
+    const sign = columnFlips[d] ? -1 : 1;
+    const th = (angles[i] * Math.PI) / 180;
+    const c = Math.cos(th), s = Math.sin(th);
+    if (mirrorX === undefined && Math.abs(c) > 0.5 && Math.abs(r[0]) > 0.5) mirrorX = sign * r[0] * c < 0;
+    if (mirrorY === undefined && Math.abs(s) > 0.5 && Math.abs(r[1]) > 0.5) mirrorY = sign * r[1] * s < 0;
+  });
+  return { mirrorX: mirrorX ?? false, mirrorY: mirrorY ?? false };
+}
+
 /** Reverses each row of a row-major (rows x cols) pixel buffer, leaving the input untouched. */
 function mirrorColumns(pixels: Float32Array, rows: number, cols: number): Float32Array {
   const out = new Float32Array(pixels.length);
@@ -473,6 +496,7 @@ export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): Spe
   const topOrientation = readNumericArray(dataSet, TAG.ImageOrientationPatient);
   const columnDirection = detectorInfos.find((d) => d.columnDirection)?.columnDirection ?? (topOrientation && topOrientation.length >= 6 ? topOrientation.slice(3, 6) : undefined);
   const firstRowCranial = columnDirection && Math.abs(columnDirection[2]) > 0.5 ? columnDirection[2] < 0 : true;
+  const { mirrorX, mirrorY } = inPlaneMirror(detectorInfos, detectorVector, angles, columnFlips);
 
   return {
     rows,
@@ -481,6 +505,8 @@ export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): Spe
     numDetectors,
     frames,
     firstRowCranial,
+    mirrorX,
+    mirrorY,
     meta: {
       patientId: dataSet.string(TAG.PatientID),
       studyDate: dataSet.string(TAG.StudyDate),
@@ -518,6 +544,8 @@ export function mergeProjectionSets(sets: SpectProjectionSet[]): SpectProjection
     numDetectors,
     frames,
     firstRowCranial: first.firstRowCranial,
+    mirrorX: first.mirrorX,
+    mirrorY: first.mirrorY,
     meta: { ...first.meta, sourceFileName: sets.map((s) => s.meta.sourceFileName).join(", ") },
   };
 }
