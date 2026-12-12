@@ -24,6 +24,7 @@ Alles läuft im Browser; es gibt keinen Server, **die Daten verlassen den Rechne
 | **Standardraum (MNI, Hirn)** | Normalisierung auf Basis eines Patientendatensatzes – T1/T2-MRT (MNI152 2009c), PET/SPECT mit tracerspezifischer Vorlage (FDG, PiB/Amyloid, FP-CIT/DaTSCAN, ¹⁸F-DOPA, Raclopride, Perfusion) oder Kopf-CT; affin und nichtlinear (SPM-artig); Ausgabe wahlweise in 1 mm; danach werden **alle** Datensätze des Patientenraums mitübertragen (Labelbilder mit Regionsnamen, dynamische Serien Frame für Frame); SPM/CAT12-`y_*.nii` importieren/exportieren; affine Matrix und Inverse als FSL-FLIRT-`.mat` speichern/laden; **zurück in den Patientenraum**: beliebige Standardraum-Datensätze (z-Karten, SUVR, Kinetik-Karten, Atlanten) über die inverse Verformung auf T1, PET oder ein anderes coregistriertes Raster, mit eigener Normalisierung oder SPM/CAT12-`iy_*.nii`; Inversfeld als `iy_*.nii` speicherbar |
 | **Vorlagen & Atlanten** | Katalog im MNI-Raum: MRT-, PET/SPECT- und CT-Vorlagen, Gewebekarten GM/WM/CSF (1 mm), Atlanten CerebrA, Schaefer 2018, Thalamuskerne (1 mm) – mitgeliefert, mit Lizenz und Zitat; Harvard-Oxford, Brainnetome, AAL3, Jülich-Brain, Hammers lädt man selbst von der Quelle, die App erkennt sie am Namen und speichert sie im Browser ([Quellen](Hirnvorlagen-Quellen.md)) |
 | **SUVR & Centiloid: Atlas** | Atlas aus dem Katalog oder eigener; regionale Statistik (feiner Atlas auf gröberen Daten per Mehrheit der Teilvoxel, optional nur graue Substanz), Referenzregion, SUVR-Tabelle und SUVR-Bild |
+| **SUVR & Centiloid: CenTauR** | Tau-PET auf der CenTauR-Skala (CTR) mit den GAAIN-CenTauR-ROIs (vom Nutzer geladen): MRT-Weg wie die Standardmethode (MK-6240 Level A, Flortaucipir Level B), PET-only mit Tau-PET-Vorlage (Level B, kreuzvalidiert; Vorlage vom Nutzer), CT-Weg für PET/CT (über T1-Ersatz kalibriert); Positivität, Stadium, Tau-Gruppe, Kontrollansicht |
 | **SUVR & Centiloid: Centiloid** | Amyloid-PET mit GAAIN-Standard-VOIs (vom Nutzer geladen); MRT-Pipeline (affin) nach Klunk 2015 an den GAAIN-Referenzdaten kalibriert (Level-1-Replikation erfüllt; Florbetaben und PiB, RMSE 4–6 CL), Standardgleichungen für extern normalisierte Daten, eigene Gleichung; PET-only (nicht validiert) |
 | **Kortexdicke** | T1-MRT → Gehirnsegmentierung mit FastSurferVINN (DKT-Atlas, im Browser, WebGPU oder CPU) → Kortexdicke nach der Laplace-Methode (Yezzi-Prince), Tabelle je DKT-Region, Hemisphäre und global; optional Übertragung in den MNI-Raum und Vergleich mit IXI-Normdaten (Mittelwert-/SD-Karten für IMCALC, z-Karte im MNI-Raum und im Patientenraum entlang der eigenen Rinde, regionale z-Werte); Forschungswerkzeug |
 | **Kinetik (dynamisches PET)** | Dynamische DICOM-Serien und 4D-NIfTI (BIDS-JSON); Bewegungskorrektur der Frames; Übertragung in den MNI-Raum (über T1); Referenzregion aus Atlas; **Patlak (Ki_ref)** und **SRTM (BP_ND, R1)** regional und als Parameterkarten, Kurven, CSV – Portierung eines MATLAB-Pakets der wissenschaftlichen Arbeitsgruppe MMNI der Universität zu Köln, deren Alumnus der Autor dieser App ist ([github.com/ghaefner/kinetic-modeling](https://github.com/ghaefner/kinetic-modeling)) |
@@ -60,7 +61,7 @@ die CT-Segmentierung läuft dort ggf. auf der CPU.
 `src/core` Geometrie und Transformationen · `src/dicom`, `src/viewer/volumeLoader.ts` Laden · `src/recon` SPECT-Rekonstruktion ·
 `src/viewer` Viewer und WebGL2 · `src/registration` Coregistrierung · `src/normalization` Standardraum ·
 `src/atlas` Atlanten, Labelbilder, Regionalstatistik · `src/segmentation` CT-Segmentierung (ONNX Runtime Web) ·
-`src/tumor` Läsionen und Tumorlast · `src/kinetics` Kinetikmodelle (Patlak, SRTM), Bewegungskorrektur · `src/centiloid` Centiloid · `src/analysis` Statistik, SUV · `src/edit` Bearbeitung ·
+`src/tumor` Läsionen und Tumorlast · `src/kinetics` Kinetikmodelle (Patlak, SRTM), Bewegungskorrektur · `src/centiloid` Centiloid · `src/centaur` CenTauR (Tau-PET) · `src/analysis` Statistik, SUV · `src/edit` Bearbeitung ·
 `src/header` DICOM-Header · `src/dosimetry` Dosimetrie · `src/export` DICOM/NIfTI/ZIP · `src/workers` Web Worker · `src/ui`, `src/components` Oberfläche ·
 `tools/totalseg-onnx` Export des Segmentierungsmodells nach ONNX.
 
@@ -108,7 +109,8 @@ Impressum und Datenschutzerklärung: [Handbuch, Abschnitt 18](MANUAL.md#18-impre
   `scripts/surface` aus Vorlage und FastSurferVINN-Segmentierung erzeugt; Lizenz der Vorlage (MNI/McGill), siehe `NOTICE.txt`.
 - `public/coi-serviceworker.js`: coi-serviceworker 0.1.7 (G. Zuidhof), MIT (`LICENSE-coi-serviceworker.txt`), angepasst –
   aktiviert Cross-Origin-Isolation für mehrere CPU-Threads auf GitHub Pages.
-- Nicht mitgeliefert: GAAIN-Centiloid-VOIs und -Daten (nur persönliche, nicht-kommerzielle Nutzung), AAL3 (Download von
+- Nicht mitgeliefert: GAAIN-Centiloid-VOIs und -Daten, GAAIN-CenTauR-ROIs, -Daten und daraus abgeleitete
+  Tau-PET-Vorlagen (nur persönliche, nicht-kommerzielle Nutzung), AAL3 (Download von
   [gin.cnrs.fr](https://www.gin.cnrs.fr/en/tools/aal/)).
 - Screenshots im Handbuch: synthetische Phantome, öffentliches Beispiel-CT von TotalSegmentator und aus der MNI-Vorlage
   abgeleitete Testbilder – keine Patientendaten.

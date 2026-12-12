@@ -12,6 +12,7 @@ Beispieldaten; die Abbildung in Kapitel 10 stammt aus einer realen xSPECT/CT-Dos
 5. [Koregistrierung (Patientenraum)](#5-koregistrierung-patientenraum)
 6. [Standardraum (MNI), Atlas und SUVR](#6-standardraum-mni-atlas-und-suvr)
 7. [Centiloid](#7-centiloid)
+    – [CenTauR (Tau-PET)](#centaur-tau-pet)
 8. [Kortexdicke](#8-kortexdicke)
 9. [Kinetik (dynamisches PET)](#9-kinetik-dynamisches-pet)
 10. [Dosimetrie (SPECT/CT)](#10-dosimetrie-spectct)
@@ -565,6 +566,47 @@ Bereich **SUVR & Centiloid** (Leiste: *SUVR & Centiloid*), Karte **Centiloid**.
    - Die GAAIN-kalibrierte Gleichung gilt für die affine Normalisierung der App; war die Normalisierung nichtlinear
      oder importiert, erscheint eine Warnung.
 5. Ergebnis: Centiloid-Wert, VOI-Tabelle (Volumen, Mittel, SUVR), Warnungen (z. B. Aufnahmezeitfenster, Tracer).
+
+### CenTauR (Tau-PET)
+
+Karte **CenTauR (Tau-PET)** im selben Bereich. Sie bestimmt die Tau-Last auf der CenTauR-Skala (CTR; Moscoso Rial,
+Leuzy et al., Alzheimer's & Dementia 2026): 0 = kognitiv Gesunde ohne Amyloid und Tau, 100 = typische
+Alzheimer-Demenz. Gemessen wird die SUVR in fünf ROIs (Universal, Meta Temporal, Mesial Temporal, Temporoparietal,
+Frontal) zur unteren Kleinhirnrinde; die Gleichungen des Papers rechnen sie in CTR um.
+
+1. **CenTauR-ROIs laden …**: Paket „CenTauR_Pipelines_ROIs“ von GAAIN, entweder die ZIP-Datei oder die sechs
+   NIfTI-Dateien aus `ROIs/CenTauR_to_MNI_nLin` (alle auf einmal). Nicht mitgeliefert (GAAIN-Nutzungsbedingungen).
+2. **Weg** wählen (Vorauswahl: MRT, wenn ein T1 geladen ist, sonst CT, sonst PET-only):
+
+   | Weg | Ablauf | Validierung (GAAIN-Referenzdaten) |
+   |---|---|---|
+   | **MRT** | PET → T1 rigide, Gehirnsegmentierung (FastSurferVINN), Verformung in den MNI-Raum über die Gewebesegmentierung, ROIs zurück in den Raum des Probanden und dort gemessen – wie die Standardmethode. Einige Minuten (Segmentierung). | MK-6240 Level A (n = 50), Flortaucipir Level B (n = 100); PI-2620 nicht validiert (SUVR ± 3 %) |
+   | **CT** (PET/CT) | PET über die Hardware-Registrierung der PET/CT (getrennte Aufnahmen: rigide), CT affin auf die SPM-Transmissionsvorlage und weiter in MNI152 2009c, ROIs dort gemessen. Unter einer Minute. | Die Daten enthalten kein CT: kalibriert über dieselbe Messung nach affiner T1-Normalisierung („Level B über T1-Ersatz“), an Phantomen geprüft |
+   | **PET-only** | PET affin (NMI) auf eine Tau-PET-Vorlage des Tracers, ROIs im MNI-Raum gemessen. Etwa 20 s. | MK-6240 und Flortaucipir Level B (kreuzvalidiert, R² 0,93–0,98, Streuung ≈ ± 8 CTR); PI-2620 nur mit eigener Vorlage, nicht validiert (SUVR ± 10 %) |
+
+   - **Tau-PET-Vorlage** (nur PET-only): mittleres SUVR-Bild des Tracers im MNI-Raum, als 3D-Datei oder als 4D-Datei
+     mit Negativ- und Positivmittel (daraus wird das Mittel aller Probanden gebildet). Die Vorlagen für MK-6240 und
+     Flortaucipir sind aus den GAAIN-Daten abgeleitet und werden nicht mitgeliefert. Eine Vorlage, deren Datei- oder
+     Beschreibungsname einen anderen Tracer nennt, sperrt den Lauf.
+   - Eine nichtlineare Verformung auf PET-Intensität wird bewusst nicht angeboten: Sie zieht das Tau-Muster zur
+     Vorlage und überschätzt die Werte.
+3. **Tracer** wählen (aus dem DICOM-Header oder dem Dateinamen vorbelegt); angeboten werden nur Tracer, für die der
+   gewählte Weg eine Kalibrierung hat oder die als „nicht validiert“ freigegeben sind. Das Standard-Aufnahmefenster
+   (Flortaucipir 80–100 min, MK-6240 90–110 min p. i.) wird gegen den Header geprüft.
+4. **CenTauR bestimmen**. Ergebnis:
+   - Tabelle je ROI mit Volumen, SUVR, bei Level B der auf die Standardmethode abgebildeten SUVR („SUVR Std.“) und CTR;
+     bei nicht validierten Tracern in Klammern der CTR-Bereich für die angenommene Unsicherheit.
+   - Einordnung: Positivität (Meta Temporal ≥ 17,9 CTR, entspricht einem visuell positiven Flortaucipir-Befund),
+     biologisches Stadium (nur bei Amyloid-Positivität sinnvoll) und Tau-Gruppe (TRAILBLAZER-ALZ); „grenzwertig“,
+     wenn die Einordnung innerhalb der Unsicherheit kippen kann.
+   - **Kontrollansicht: PET im MNI-Raum mit ROIs** überträgt das PET mit der Normalisierung des Laufs in den MNI-Raum
+     und blendet die ROIs als Labels ein – zur Prüfung der Lage, besonders bei PET-only und CT. Die Normalisierung
+     steht danach auch im Bereich *Standardraum* zur Verfügung (z. B. ROIs zurück in den Patientenraum, 6.3).
+   - Tabellen lassen sich als CSV herunterladen.
+
+Übereinstimmung mit der Standardmethode in den Entscheidungen (alle Kalibrierungen ohne den jeweiligen Probanden):
+Positivität 100 % (MRT), 97–100 % (PET-only); Stadium 94–97 %; Tau-Gruppe 88–98 %. Abweichungen betreffen Werte nahe
+den Cut-points. Für Forschungszwecke, kein Medizinprodukt.
 
 ---
 
