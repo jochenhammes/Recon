@@ -114,3 +114,20 @@ describe("reconstructSliceOSEM", () => {
     expect(residual(4)).toBeLessThan(residual(1));
   });
 });
+
+describe("reverseSlices", () => {
+  it("reverses the slice order and keeps the voxels within a slice", async () => {
+    const { reverseSlices } = await import("./volume");
+    expect([...reverseSlices(Float32Array.from([1, 2, 3, 4, 5, 6]), 3, 2)]).toEqual([5, 6, 3, 4, 1, 2]);
+  });
+});
+
+describe("mirrorSlices", () => {
+  it("mirrors x and/or y within every slice", async () => {
+    const { mirrorSlices } = await import("./volume");
+    const d = Float32Array.from([1, 2, 3, 4, 5, 6, 7, 8]); // 2 slices of 2×2
+    expect([...mirrorSlices(d, 2, true, false)]).toEqual([2, 1, 4, 3, 6, 5, 8, 7]);
+    expect([...mirrorSlices(d, 2, false, true)]).toEqual([3, 4, 1, 2, 7, 8, 5, 6]);
+    expect(mirrorSlices(d, 2, false, false)).toBe(d);
+  });
+});

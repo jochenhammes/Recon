@@ -125,11 +125,14 @@ import { type EditOp, type VoiAction, changesGrid, countAffected, describeEdit }
 import { type LoadedVolume, decompressGzip, loadVolumeFromFiles } from "./viewer/volumeLoader";
 import { UploadPanel } from "./components/UploadPanel";
 import { VolumeUploadPanel } from "./components/VolumeUploadPanel";
+import { WelcomeDrop } from "./components/WelcomeDrop";
+import { mergeProjectionSets, parseSpectDicom } from "./dicom/parse";
 import { ReconControls } from "./components/ReconControls";
 import { ExportPanel } from "./components/ExportPanel";
 import { buildSinogram } from "./recon/sinogram";
-import type { ReconParams } from "./recon/volume";
-import { reconstructVolume } from "./workers/workerPool";
+import { type ReconParams, mirrorSlices, reverseSlices } from "./recon/volume";
+import { changFactorsParallel, reconstructVolume } from "./workers/workerPool";
+import { bodyContour } from "./recon/contour";
 import { type ColorLut, Volume3D, migrateLut } from "./viewer/volume";
 import { Viewer, type ViewerProps } from "./viewer/Viewer";
 import { autoMipId } from "./viewer/mipChoice";
@@ -1166,11 +1169,39 @@ function App() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const result = await reconstructVolume(sino, params, (frac) => setProgress(frac), controller.signal);
+      const ac = params.attenuation;
+      const share = ac ? 0.7 : 1;
+      const result = await reconstructVolume(sino, params, (frac) => setProgress(frac * share), controller.signal);
       const [spacingRow, spacingCol] = projectionSet.pixelSpacingMm;
       const voxelSpacingMm: [number, number, number] = [spacingRow, spacingCol, spacingCol];
-      const vol = new Volume3D(result.data, result.rows, result.cols, result.cols, voxelSpacingMm);
-      addDataset(createDataset(vol, { kind: "reconstruction", reconParams: params }, projectionSet.meta.sourceFileName));
+      const n = result.cols, nz = result.rows;
+      let recon = result.data;
+      let mask: Uint8Array | null = null;
+      if (ac) {
+        // Chang: body contour from the uncorrected reconstruction, then the correction factors per voxel.
+        mask = bodyContour(recon, n, nz, { thresholdPct: ac.thresholdPct, mode: ac.contour });
+        if (!mask.some((v) => v)) throw new Error(tx("Keine Körperkontur gefunden – Schwelle verringern."));
+        const factors = await changFactorsParallel(mask, n, nz, spacingCol / 10, ac.mu, Math.min(128, sino.numAngles), (f) => setProgress(share + (1 - share) * f), controller.signal);
+        recon = Float32Array.from(recon, (v, i) => v * factors[i]);
+      }
+      // Slice index must run feet → head (identity geometry, LPS); projections usually store the head in row 0.
+      // In-plane: mirror x/y where the detector orientation disagrees with the projector's angle convention.
+      const flip = (d: Float32Array) => {
+        const m = mirrorSlices(d, n, projectionSet.mirrorX, projectionSet.mirrorY);
+        return projectionSet.firstRowCranial ? reverseSlices(m, nz, n * n) : m;
+      };
+      const vol = new Volume3D(flip(recon), nz, n, n, voxelSpacingMm);
+      const name = projectionSet.meta.sourceFileName;
+      const entry = addDataset(createDataset(vol, { kind: "reconstruction", reconParams: params }, name));
+      if (mask) {
+        // The contour as label overlay, so it can be checked.
+        const m = mask;
+        const cv = new Volume3D(flip(Float32Array.from(m)), nz, n, n, voxelSpacingMm);
+        const label = tx("Körperkontur (Chang) · {name}", { name });
+        const c = addDataset({ ...createDataset(cv, { kind: "reconstruction" }, label), atlas: { name: label, labels: new Map([[1, tx("Körperkontur")]]) } });
+        updateEntry(c.id, { matrix: entry.matrix });
+        addOverlay(c.id);
+      }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
         setError(tx("Rekonstruktion fehlgeschlagen: {v}", { v: String(e instanceof Error ? e.message : e) }));
@@ -2700,14 +2731,19 @@ function App() {
     // Atlas finer than the dataset (e.g. 1 mm atlas, 2 mm PET): majority of s³ samples per voxel, else nearest neighbour.
     const s = Math.min(3, Math.round(Math.min(...v.geometry.spacing) / Math.max(...a.geometry.spacing)));
     const offsets = s >= 2 ? subVoxelOffsets(s) : [[0, 0, 0] as [number, number, number]];
-    const samples = offsets.map(([dx, dy, dz]) => {
-      const pts = new Float32Array(v.nx * v.ny * v.nz * 3);
-      for (let k = 0, o = 0; k < v.nz; k++)
-        for (let j = 0; j < v.ny; j++)
+    // Slice by slice: one point array for the whole grid would need 12 bytes per voxel (fails for whole-body CTs).
+    const slab = v.nx * v.ny;
+    const out = new Float32Array(slab * v.nz);
+    const pts = new Float32Array(slab * 3);
+    for (let k = 0; k < v.nz; k++) {
+      const samples = offsets.map(([dx, dy, dz]) => {
+        for (let j = 0, o = 0; j < v.ny; j++)
           for (let i = 0; i < v.nx; i++, o += 3) pts.set(applyMat4(target.matrix, voxelToWorld(v.geometry, i + dx, j + dy, k + dz)), o);
-      return resampleAtPoints(a, w2v, pts, "nearest");
-    });
-    return samples.length === 1 ? samples[0] : majorityLabels(samples);
+        return resampleAtPoints(a, w2v, pts, "nearest");
+      });
+      out.set(samples.length === 1 ? samples[0] : majorityLabels(samples), k * slab);
+    }
+    return out;
   }
 
   /** Grey-matter probability (MNI 2009c GM map, if loaded) on the grid of a dataset; undefined if not loaded. */
@@ -3869,23 +3905,33 @@ function App() {
     updateEntry(id, { dataset: { ...e.dataset, displayName, originalName, ...(derivedFrom ? { derivedFrom } : {}) } });
   }
 
+  function uploadBusyChange(b: boolean) {
+    setLoadBusy(b);
+    if (b) loadDecisions.current = [];
+    else {
+      const d = loadDecisions.current;
+      const hidden = d.filter((x) => !x.shown);
+      if (hidden.length)
+        setNotice(
+          tx("{length} {v} geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", { length: d.length, v: d.length === 1 ? tx("Datensatz") : tx("Datensätze"), v2: hidden.map((h) => h.name).join(", ") }),
+        );
+    }
+  }
+
+  /** SPECT raw projections dropped on the start screen: parse, then open the reconstruction in the data panel. */
+  async function loadSpectProjections(files: File[]) {
+    const sets = await Promise.all(files.map(async (f) => parseSpectDicom(await f.arrayBuffer(), f.name)));
+    handleLoaded(mergeProjectionSets(sets));
+    setActiveTab("data");
+    setPanelOpen(true);
+  }
+
   const uploadPanel = (
   <VolumeUploadPanel
     title={entries.length ? tx("Weiteren Datensatz laden") : tx("Volumen laden")}
     onLoaded={handleVolumeLoaded}
     onProjectFile={(f) => void openProjectFile(f)}
-    onBusyChange={(b) => {
-      setLoadBusy(b);
-      if (b) loadDecisions.current = [];
-      else {
-        const d = loadDecisions.current;
-        const hidden = d.filter((x) => !x.shown);
-        if (hidden.length)
-          setNotice(
-            tx("{length} {v} geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", { length: d.length, v: d.length === 1 ? tx("Datensatz") : tx("Datensätze"), v2: hidden.map((h) => h.name).join(", ") }),
-          );
-      }
-    }}
+    onBusyChange={uploadBusyChange}
     description={tx("PET, SPECT, CT oder MRT als DICOM (Datei oder Serie) bzw. NIfTI – beliebig viele.")}
     compact={entries.length > 0}
   />
@@ -5218,32 +5264,15 @@ function App() {
         />
       ) : (
         <div className="welcome">
-          <div className="welcome-card">
-            <h2>{tx("Willkommen in Recon Studio")}</h2>
-            <p>
-              {projectionSet
-                ? tx("Rohdaten geladen – im Panel „Daten“ die Rekonstruktion starten.")
-                : tx("PET-, SPECT-, CT- oder MRT-Daten als DICOM (einzeln oder als Serie) bzw. NIfTI laden, SPECT-Rohdaten rekonstruieren, analysieren, bearbeiten, coregistrieren und exportieren.")}
-            </p>
-            {!projectionSet && (
-              <div className="welcome-actions">
-                <button
-                  className="primary-btn"
-                  onClick={() => {
-                    setActiveTab("data");
-                    setPanelOpen(true);
-                  }}
-                >
-                  {tx("Daten laden")}
-                </button>
-                <button className="secondary-btn" disabled={!!projectBusy} onClick={() => projectInput.current?.click()}>
-                  {projectBusy === "open" ? tx("Wird geöffnet …") : tx("Projekt öffnen …")}
-                </button>
-              </div>
-            )}
-            {projectError && <div className="error-banner">{projectError}</div>}
-            <p className="welcome-note">{tx("Alle Daten werden ausschließlich lokal im Browser verarbeitet.")}</p>
-          </div>
+          <WelcomeDrop
+            onLoaded={handleVolumeLoaded}
+            onBusyChange={uploadBusyChange}
+            onProjectFile={(f) => void openProjectFile(f)}
+            onSpectProjections={loadSpectProjections}
+            message={projectionSet ? tx("Rohdaten geladen – im Panel „Daten“ die Rekonstruktion starten.") : undefined}
+            projectBusy={!!projectBusy}
+            projectError={projectError}
+          />
         </div>
       )}
       {notice && (

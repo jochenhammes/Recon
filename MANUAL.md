@@ -90,6 +90,11 @@ Alles wird lokal im Browser berechnet; Daten werden nirgendwohin hochgeladen.
 
 ![PET/CT geladen, mit Schlagworten](docs/images/10-daten-petct.jpg)
 
+Solange noch nichts geladen ist, ist die **ganze Startkarte in der Bildmitte eine Ablagefläche**: Dateien oder Ordner
+hineinziehen oder die Karte anklicken (öffnet den Dateidialog). Die Karte nennt die lesbaren Formate. Sie erkennt selbst,
+ob es sich um Bilddaten, SPECT-Rohdaten (DICOM-NM-Projektionen → Rekonstruktion im Bereich *Daten*) oder eine
+Projektdatei (`.recon`) handelt. Weitere Daten lädt man danach über den Bereich *Daten*:
+
 1. Bereich **Daten** öffnen.
 2. Dateien oder ganze Ordner in das Feld *„Dateien oder Ordner hierher ziehen“* ziehen oder anklicken
    (*Ordner wählen* für eine DICOM-Serie).
@@ -159,7 +164,32 @@ Karte **Projekt** im Bereich *Daten*:
 4. *Rekonstruktion* wählen:
    - **FBP** mit Filter (Ram-Lak scharf … Butterworth extra weich), oder
    - **OSEM** mit Subsets und Iterationen.
-5. **Rekonstruieren** – Fortschrittsbalken, *Abbrechen* möglich. Das Ergebnis wird als SPECT-Datensatz angelegt.
+5. Optional **Schwächungskorrektur** (siehe unten).
+6. **Rekonstruieren** – Fortschrittsbalken, *Abbrechen* möglich. Das Ergebnis wird als SPECT-Datensatz angelegt.
+   Die Orientierung folgt der *ImageOrientationPatient* der Projektionen: Die Schichtreihenfolge (Kopf oben) aus der
+   Spaltenrichtung – ohne Angabe wird angenommen, dass die erste Bildzeile kopfwärts liegt –, die Seiten (links/rechts,
+   vorn/hinten) aus der Zeilenrichtung der Detektorköpfe bei ihrem Startwinkel. Ohne Orientierungsangabe wird nicht
+   gespiegelt; dann die Seitenlage an einem Datensatz mit bekannter Seite (Marker, Phantom) prüfen.
+
+**Schwächungskorrektur nach Chang (1. Ordnung).** Ohne Korrektur werden Aktivitäten im Körperinneren unterschätzt
+(tiefe Strukturen zu schwach, Rand zu hell). Mit *Chang (gleichförmiges μ)* wird nach der Rekonstruktion jeder Voxel
+innerhalb der Körperkontur mit dem Kehrwert der mittleren Transmission über alle Richtungen multipliziert:
+C = N / Σ exp(−μ·Lᵢ), Lᵢ = Weglänge in der Kontur in Richtung i.
+
+- **μ**: Das Radionuklid wird aus dem Header erkannt (Radionuklid-Code, Name/Mitte des Energiefensters) und μ vorbelegt.
+  *Effektiv (ohne Streukorrektur)* ist der Standard – für I-123 0,11 cm⁻¹ (EANM/SNMMI-Leitlinie
+  dopaminerge Bildgebung 2020: 0,10–0,12 cm⁻¹ ohne, 0,143 cm⁻¹ mit Streukorrektur), Tc-99m 0,12 cm⁻¹.
+  *Schmaler Strahl* ist μ von Wasser bei der Photopeak-Energie (NIST) und gehört zu Daten mit Streukorrektur.
+  Eine eigene Eingabe ist jederzeit möglich.
+- **Kontur**: aus der unkorrigierten Rekonstruktion (geglättet, Schwelle in % des 99,5. Perzentils, Zacken durch
+  Streifenartefakte werden abgeschnitten, Löcher gefüllt). *Ellipse je Schicht* (Standard, 20 %) ist die klassische
+  Variante fürs Gehirn; *Schwelle (Umriss)* folgt der tatsächlichen Form. Die Kontur erscheint als Overlay
+  „Körperkontur (Chang)“ – **bitte prüfen**: Sie soll den Kopf bzw. Körper einschließlich Kopfhaut umfassen.
+- **Grenzen**: gleichförmiges μ (keine Knochen, Luft, Kopfhalterung); gedacht für Gehirn und homogene Regionen,
+  nicht für Thorax. Bei großen Objekten (μ·Radius ≳ 2, Rumpf) überkorrigiert die 1. Ordnung das Zentrum. Bei OSEM
+  wird die Korrektur ebenfalls nach der Rekonstruktion angewandt (Näherung). Für Normdatenbanken muss die
+  Rekonstruktion (inkl. μ) der Datenbank entsprechen.
+- Die Parameter stehen in der Datensatzbeschreibung, im Export und in der Projektdatei.
 
 ![Rekonstruiertes Phantom](docs/images/03-spect-rekonstruiert.jpg)
 

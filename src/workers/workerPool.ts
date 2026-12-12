@@ -97,3 +97,58 @@ export function reconstructVolume(
     });
   });
 }
+
+/**
+ * Chang correction factors for a body mask (slice-major, `nz` slices of `n × n`), slices split across workers.
+ * Reports the fraction of finished chunks.
+ */
+export function changFactorsParallel(
+  mask: Uint8Array,
+  n: number,
+  nz: number,
+  pixelCm: number,
+  mu: number,
+  numDirections: number,
+  onProgress?: (fractionDone: number) => void,
+  signal?: AbortSignal,
+): Promise<Float32Array> {
+  const concurrency = Math.max(1, Math.min(MAX_WORKERS, navigator.hardwareConcurrency || 4, nz));
+  const chunkSize = Math.ceil(nz / concurrency);
+  const plane = n * n;
+  return new Promise((resolve, reject) => {
+    const out = new Float32Array(plane * nz);
+    const workers: Worker[] = [];
+    const cleanup = () => workers.forEach((w) => w.terminate());
+    if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
+    signal?.addEventListener("abort", () => {
+      cleanup();
+      reject(new DOMException("Aborted", "AbortError"));
+    });
+    let done = 0, total = 0;
+    for (let z = 0; z < nz; z += chunkSize) {
+      const z1 = Math.min(nz, z + chunkSize);
+      total++;
+      const worker = withLang(new Worker(new URL("./attenuation.worker.ts", import.meta.url), { type: "module" }));
+      workers.push(worker);
+      worker.onmessage = (ev: MessageEvent<{ type: "result"; factors: Float32Array } | { type: "error"; message: string }>) => {
+        const msg = ev.data;
+        if (msg.type === "error") {
+          cleanup();
+          reject(new Error(msg.message));
+          return;
+        }
+        out.set(msg.factors, z * plane);
+        worker.terminate();
+        done++;
+        onProgress?.(done / total);
+        if (done === total) resolve(out);
+      };
+      worker.onerror = (ev) => {
+        cleanup();
+        reject(new Error(t("Worker-Fehler: {message}", { message: ev.message })));
+      };
+      const slab = mask.slice(z * plane, z1 * plane);
+      worker.postMessage({ mask: slab, n, nz: z1 - z, pixelCm, mu, numDirections }, [slab.buffer]);
+    }
+  });
+}

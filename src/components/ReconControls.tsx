@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { RampFilterType } from "../recon/fft";
-import type { ReconParams } from "../recon/volume";
+import type { ChangParams, ReconParams } from "../recon/volume";
 import type { SpectProjectionSet } from "../dicom/types";
+import { detectNuclide, nuclideMu } from "../recon/attenuation";
+import { InfoText } from "../ui/Info";
 
 import { t, tk } from "../i18n";
 export interface ReconControlsProps {
@@ -27,6 +29,19 @@ export function ReconControls({ projectionSet, busy, progress, onStart, onCancel
   const [filterType, setFilterType] = useState<RampFilterType>("hann");
   const [numSubsets, setNumSubsets] = useState(8);
   const [numIterations, setNumIterations] = useState(2);
+  const nuclide = detectNuclide(projectionSet.meta);
+  const [acOn, setAcOn] = useState(false);
+  const [muSource, setMuSource] = useState<ChangParams["muSource"]>(nuclide ? "effective" : "manual");
+  const [muText, setMuText] = useState(nuclide ? String(nuclideMu(nuclide, "effective")) : "");
+  const [contour, setContour] = useState<ChangParams["contour"]>("ellipse");
+  const [thresholdPct, setThresholdPct] = useState(20);
+  const mu = parseFloat(muText.replace(",", "."));
+  const muValid = Number.isFinite(mu) && mu > 0 && mu < 1;
+  const chooseSource = (src: ChangParams["muSource"]) => {
+    setMuSource(src);
+    if (src !== "manual" && nuclide) setMuText(String(nuclideMu(nuclide, src)));
+  };
+  const attenuation: ChangParams | undefined = acOn && muValid ? { method: "chang", mu, muSource, nuclide: muSource === "manual" ? undefined : nuclide?.id, contour, thresholdPct } : undefined;
 
   const numFrames = projectionSet.frames.length;
   const minAngle = Math.min(...projectionSet.frames.map((f) => f.angleDeg));
@@ -83,10 +98,13 @@ export function ReconControls({ projectionSet, busy, progress, onStart, onCancel
             <dd>{projectionSet.meta.manufacturer}</dd>
           </>
         )}
-        {projectionSet.meta.radionuclide && (
+        {(nuclide || projectionSet.meta.radionuclide) && (
           <>
             <dt>{t("Radionuklid")}</dt>
-            <dd>{projectionSet.meta.radionuclide}</dd>
+            <dd>
+              {nuclide?.id ?? projectionSet.meta.radionuclide}
+              {projectionSet.meta.energyWindowKeV ? ` · ${projectionSet.meta.energyWindowKeV.toFixed(0)} keV` : ""}
+            </dd>
           </>
         )}
       </dl>
@@ -140,14 +158,64 @@ export function ReconControls({ projectionSet, busy, progress, onStart, onCancel
         </>
       )}
 
+      <h3>{t("Schwächungskorrektur")}</h3>
+      <label className="checkbox-field">
+        <input type="checkbox" checked={acOn} disabled={busy} onChange={(e) => setAcOn(e.target.checked)} />
+        <InfoText
+          details={t(
+            "Chang 1. Ordnung: Jeder Voxel innerhalb der Körperkontur wird mit dem Kehrwert der mittleren Transmission über alle Richtungen multipliziert (gleichförmiges μ, keine Knochen/Luft). Gedacht für Gehirn und homogene Regionen, nicht für Thorax. Die Kontur wird aus der unkorrigierten Rekonstruktion bestimmt und als Overlay „Körperkontur (Chang)“ angezeigt – bitte prüfen. Bei OSEM wird die Korrektur ebenfalls nachträglich angewandt (Näherung).",
+          )}
+        >
+          {t("Chang (gleichförmiges μ)")}
+        </InfoText>
+      </label>
+      {acOn && (
+        <>
+          <label className="field">
+            {t("μ-Quelle")}
+            <select value={muSource} disabled={busy} onChange={(e) => chooseSource(e.target.value as ChangParams["muSource"])}>
+              {nuclide && <option value="effective">{t("{id}: effektiv (ohne Streukorrektur)", { id: nuclide.id })}</option>}
+              {nuclide && <option value="narrow">{t("{id}: schmaler Strahl, Wasser (mit Streukorrektur)", { id: nuclide.id })}</option>}
+              <option value="manual">{t("manuell")}</option>
+            </select>
+          </label>
+          <label className="field">
+            {t("μ (cm⁻¹)")}
+            <input
+              type="text"
+              inputMode="decimal"
+              value={muText}
+              disabled={busy}
+              onChange={(e) => {
+                setMuText(e.target.value);
+                setMuSource("manual");
+              }}
+            />
+          </label>
+          {!muValid && <p className="tool-warning">{t("Bitte μ in cm⁻¹ eingeben (z. B. 0,11 für I-123, 0,12 für Tc-99m).")}</p>}
+          <label className="field">
+            {t("Kontur")}
+            <select value={contour} disabled={busy} onChange={(e) => setContour(e.target.value as ChangParams["contour"])}>
+              <option value="threshold">{t("Schwelle (Umriss)")}</option>
+              <option value="ellipse">{t("Ellipse je Schicht")}</option>
+            </select>
+          </label>
+          <label className="field">
+            {t("Schwelle (% des robusten Maximums)")}
+            <input type="number" min={2} max={60} step={1} value={thresholdPct} disabled={busy} onChange={(e) => setThresholdPct(Math.max(1, Math.min(90, Number(e.target.value) || 20)))} />
+          </label>
+        </>
+      )}
+
       {!busy ? (
         <button
           className="primary-btn"
+          disabled={acOn && !muValid}
           onClick={() =>
             onStart(
               algorithm === "fbp"
-                ? { algorithm: "fbp", filterType }
-                : { algorithm: "osem", numSubsets, numIterations },
+                ? { algorithm: "fbp", filterType, attenuation }
+                : { algorithm: "osem", numSubsets, numIterations, attenuation },
             )
           }
         >

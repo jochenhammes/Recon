@@ -60,6 +60,15 @@ const VR_DICTIONARY: Record<string, string> = {
   [TAG.AngularViewVector]: "US",
   [TAG.DetectorInformationSequence]: "SQ",
   [TAG.ImageOrientationPatient]: "DS",
+  // Radiopharmaceutical and energy window (implicit VR files need the SQ entries to descend into items).
+  x00540016: "SQ",
+  [TAG.Radionuclide]: "SQ",
+  x00080104: "LO",
+  x00540012: "SQ",
+  x00540013: "SQ",
+  x00540014: "DS",
+  x00540015: "DS",
+  x00540018: "SH",
 };
 
 function vrCallback(tag: string): string | undefined {
@@ -167,6 +176,8 @@ interface DetectorInfo {
   startAngleDeg?: number;
   /** Row-direction (increasing-column) cosines from ImageOrientationPatient, first 3 of 6 values. */
   rowDirection?: [number, number, number];
+  /** Column-direction (increasing-row) cosines, last 3 of 6 values. */
+  columnDirection?: [number, number, number];
 }
 
 function readDetectorInformationSequence(dataSet: DataSet): DetectorInfo[] {
@@ -178,7 +189,9 @@ function readDetectorInformationSequence(dataSet: DataSet): DetectorInfo[] {
     const orientation = readNumericArray(itemDataSet, TAG.ImageOrientationPatient);
     const rowDirection: [number, number, number] | undefined =
       orientation && orientation.length >= 3 ? [orientation[0], orientation[1], orientation[2]] : undefined;
-    return { startAngleDeg, rowDirection };
+    const columnDirection: [number, number, number] | undefined =
+      orientation && orientation.length >= 6 ? [orientation[3], orientation[4], orientation[5]] : undefined;
+    return { startAngleDeg, rowDirection, columnDirection };
   });
 }
 
@@ -220,6 +233,29 @@ function detectorColumnFlips(detectorInfos: DetectorInfo[], numDetectors: number
     flips[d] = dot < 0;
   }
   return flips;
+}
+
+/**
+ * In-plane orientation of the reconstruction from the detector geometry. The projector assumes that at
+ * projection angle θ the detector columns run along (cos θ, sin θ) in the image plane, whose x/y axes are
+ * patient LPS x (left) / y (posterior). The row direction (ImageOrientationPatient) of a detector head at its first
+ * frame tells the true column direction; if its x (y) component points against the model's at that angle, the image
+ * x (y) axis comes out mirrored. Only components the angle makes informative are judged (|cos θ| resp. |sin θ| > 0.5);
+ * without orientation nothing is mirrored.
+ */
+function inPlaneMirror(detectorInfos: DetectorInfo[], detectorVector: number[], angles: number[], columnFlips: boolean[]): { mirrorX: boolean; mirrorY: boolean } {
+  let mirrorX: boolean | undefined, mirrorY: boolean | undefined;
+  detectorInfos.forEach((info, d) => {
+    const r = info.rowDirection;
+    const i = detectorVector.indexOf(d);
+    if (!r || i < 0) return;
+    const sign = columnFlips[d] ? -1 : 1;
+    const th = (angles[i] * Math.PI) / 180;
+    const c = Math.cos(th), s = Math.sin(th);
+    if (mirrorX === undefined && Math.abs(c) > 0.5 && Math.abs(r[0]) > 0.5) mirrorX = sign * r[0] * c < 0;
+    if (mirrorY === undefined && Math.abs(s) > 0.5 && Math.abs(r[1]) > 0.5) mirrorY = sign * r[1] * s < 0;
+  });
+  return { mirrorX: mirrorX ?? false, mirrorY: mirrorY ?? false };
 }
 
 /** Reverses each row of a row-major (rows x cols) pixel buffer, leaving the input untouched. */
@@ -350,6 +386,46 @@ function readPixelFrames(dataSet: DataSet, numberOfFrames: number, rows: number,
   }
 }
 
+/**
+ * True if the file looks like SPECT raw projections (NM multi-frame, ImageType … TOMO but not RECON, or rotation
+ * information without a slice vector). Reads only the header; never throws.
+ */
+export function isSpectProjectionDicom(arrayBuffer: ArrayBuffer): boolean {
+  try {
+    const byteArray = new Uint8Array(arrayBuffer);
+    let ds: DataSet;
+    try {
+      ds = dicomParser.parseDicom(byteArray, { untilTag: TAG.PixelData });
+    } catch {
+      ds = dicomParser.parseDicom(byteArray, { untilTag: TAG.PixelData, TransferSyntaxUID: "1.2.840.10008.1.2.1" });
+    }
+    if (ds.string(TAG.Modality) !== "NM" || (readNumeric(ds, TAG.NumberOfFrames) ?? 1) < 2) return false;
+    const imageType = (ds.string("x00080008") ?? "").toUpperCase();
+    if (/RECON/.test(imageType) || ds.elements["x00540080"]) return false;
+    return /TOMO/.test(imageType) || !!ds.elements[TAG.RotationInformationSequence] || !!ds.elements[TAG.DetectorInformationSequence];
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Radionuclide (CodeMeaning of the RadionuclideCodeSequence inside the RadiopharmaceuticalInformationSequence),
+ * name and centre (keV) of the first energy window.
+ */
+function readNuclideInfo(ds: DataSet): { radionuclide?: string; energyWindowName?: string; energyWindowKeV?: number } {
+  const item = (parent: DataSet, tag: string) => parent.elements[tag]?.items?.[0]?.dataSet;
+  const rp = item(ds, "x00540016");
+  const code = (rp && item(rp, TAG.Radionuclide)) ?? item(ds, TAG.Radionuclide);
+  const radionuclide = code?.string("x00080104")?.trim() || undefined;
+  const ew = item(ds, "x00540012");
+  const energyWindowName = ew?.string("x00540018")?.trim() || undefined;
+  const range = ew && item(ew, "x00540013");
+  const lo = range ? readNumeric(range, "x00540014") : undefined;
+  const hi = range ? readNumeric(range, "x00540015") : undefined;
+  const energyWindowKeV = lo !== undefined && hi !== undefined && hi > lo ? (lo + hi) / 2 : undefined;
+  return { radionuclide, energyWindowName, energyWindowKeV };
+}
+
 /** Parses a single NM (Nuclear Medicine) multi-frame DICOM file containing SPECT raw projections. */
 export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): SpectProjectionSet {
   const byteArray = new Uint8Array(arrayBuffer);
@@ -416,17 +492,26 @@ export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): Spe
     pixels: columnFlips[detectorVector[i]] ? mirrorColumns(pixels, rows, cols) : pixels,
   }));
 
+  // Head–foot direction of the projection rows (patient z in LPS: + = cranial).
+  const topOrientation = readNumericArray(dataSet, TAG.ImageOrientationPatient);
+  const columnDirection = detectorInfos.find((d) => d.columnDirection)?.columnDirection ?? (topOrientation && topOrientation.length >= 6 ? topOrientation.slice(3, 6) : undefined);
+  const firstRowCranial = columnDirection && Math.abs(columnDirection[2]) > 0.5 ? columnDirection[2] < 0 : true;
+  const { mirrorX, mirrorY } = inPlaneMirror(detectorInfos, detectorVector, angles, columnFlips);
+
   return {
     rows,
     cols,
     pixelSpacingMm,
     numDetectors,
     frames,
+    firstRowCranial,
+    mirrorX,
+    mirrorY,
     meta: {
       patientId: dataSet.string(TAG.PatientID),
       studyDate: dataSet.string(TAG.StudyDate),
       manufacturer: dataSet.string(TAG.Manufacturer),
-      radionuclide: dataSet.string(TAG.Radionuclide),
+      ...readNuclideInfo(dataSet),
       sourceFileName: fileName,
     },
   };
@@ -458,6 +543,9 @@ export function mergeProjectionSets(sets: SpectProjectionSet[]): SpectProjection
     pixelSpacingMm: first.pixelSpacingMm,
     numDetectors,
     frames,
+    firstRowCranial: first.firstRowCranial,
+    mirrorX: first.mirrorX,
+    mirrorY: first.mirrorY,
     meta: { ...first.meta, sourceFileName: sets.map((s) => s.meta.sourceFileName).join(", ") },
   };
 }
