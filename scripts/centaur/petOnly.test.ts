@@ -7,17 +7,20 @@
  * cache $CENTAUR_DATA/seg); PET resampled onto the MNI 2 mm grid and divided by the reference mean → SUVR image
  * ($CENTAUR_DATA/petonly/<tracer>/<id>.suvr.gz, licensed derivative: stays local).
  * Stage 2: 5-fold cross-validation, stratified by group (FTP: AD/CU from the id; MK-6240: amyloid status in
- * MK_anonymised_demo.csv). Per fold: template = mean SUVR image of the negative training subjects, adaptive component
- * = positive mean − negative mean. Test subjects normalized PET-only to the fold's template:
- *   - "affine": affine (NMI coarse, then NCC in the brain mask);
- *   - "warp": + DCT warp on PET intensity against the negative template;
- *   - "warp-adapt": + DCT warp with the adaptive component (template g + a·c, a estimated per subject).
+ * MK_anonymised_demo.csv). Per fold, from the training subjects: mean SUVR image of the negatives (neg), of the
+ * positives (pos) and of all (all); adaptive component = pos − neg. Variants <kind>-<template>-<cost>:
+ *   - kind "affine": affine only (NMI coarse search, then <cost> in the brain mask); "warp": + DCT warp on PET
+ *     intensity against the template; "warpa": + DCT warp with the adaptive component (neg + a·(pos − neg));
+ *   - template "neg", "all", or "pick" (affine to neg and to pos, the one with the better final cost is kept);
+ *   - cost "ncc" or "nmi".
+ * First run (12.12.2026, MK-6240): NCC against the negative template biases positives strongly (tau pattern pulls
+ * the registration); NMI against the mean of all subjects recovers them – hence the default variants.
  * Level B: out-of-fold PET-only SUVR → SUVRStd, leave-one-out linear link, then CTR against the standard CTR.
  *
- * Env: CENTAUR_DATA, CENTAUR_TRACER (MK6240 | FTP), CENTAUR_SUBJECTS, PETONLY_VARIANTS (default affine,warp,warp-adapt),
+ * Env: CENTAUR_DATA, CENTAUR_TRACER (MK6240 | FTP), CENTAUR_SUBJECTS, PETONLY_VARIANTS (see above),
  * PETONLY_REG (warp regularization, default 1), PETONLY_FOLDS (default 5), CENTAUR_TAG.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { affineToTemplate } from "../../src/centiloid/pipeline";
@@ -41,10 +44,16 @@ const DIR = `${DATA}/${TRACER.toLowerCase()}`;
 const CSV = `${DATA}/CenTauR_results_${TRACER}.csv`;
 const CACHE = `${DATA}/petonly/${TRACER}`;
 const OUT = `${DATA}/results`;
-const VARIANTS = (process.env.PETONLY_VARIANTS ?? "affine,warp,warp-adapt").split(",");
+const VARIANTS = (process.env.PETONLY_VARIANTS ?? "affine-all-nmi,affine-pick-nmi,affine-all-ncc,warp-all-nmi").split(",");
 const REG = Number(process.env.PETONLY_REG ?? "1");
 const FOLDS = Number(process.env.PETONLY_FOLDS ?? "5");
 const TAG = `${VARIANTS.join("+")}_reg${REG}${process.env.CENTAUR_TAG ? `_${process.env.CENTAUR_TAG}` : ""}`;
+/** Progress to the console and to $CENTAUR_DATA/logs/petonly_<tracer>.progress.log (vitest may swallow the console). */
+const log = (line: string) => {
+  console.log(line);
+  mkdirSync(`${DATA}/logs`, { recursive: true });
+  appendFileSync(`${DATA}/logs/petonly_${TRACER}.progress.log`, `${new Date().toISOString().slice(11, 19)} ${line}\n`);
+};
 const CSV_ROI: Record<RoiName, string> = { Universal: "Universal", MesialTemporal: "MesialTemporal", MetaTemporal: "MetaTemporal", Temporoparietal: "TemporoParietal", Frontal: "Frontal" };
 
 const nii = (path: string) => {
@@ -104,7 +113,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
       if (!existsSync(f)) {
         const labels = readLabels(id);
         if (!labels) {
-          console.log(`skip ${id}: no cached segmentation`);
+          log(`skip ${id}: no cached segmentation`);
           continue;
         }
         const t0 = performance.now();
@@ -116,7 +125,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
         const d = resampleAtPoints(pet, w2v, pullbackPositions(r.normalization, IDENTITY_MAT4), "linear");
         for (let i = 0; i < d.length; i++) d[i] = Number.isFinite(d[i]) ? d[i] / ref : 0;
         writeFileSync(f, gzipSync(new Uint8Array(d.buffer)));
-        console.log(`MR-normalized ${id} (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+        log(`MR-normalized ${id} (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
       }
       const b = gunzipSync(readFileSync(f));
       suvrImage.set(id, new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
@@ -146,23 +155,37 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
         }
         return acc;
       };
-      const neg = mean(train.filter((id) => !positive.get(id))), pos = mean(train.filter((id) => positive.get(id)));
+      const neg = mean(train.filter((id) => !positive.get(id))), pos = mean(train.filter((id) => positive.get(id))), all = mean(train);
       const comp = neg.map((v, i) => pos[i] - v);
-      const g = onTpl(neg);
-      console.log(`fold ${k}: ${train.length} train (${train.filter((id) => positive.get(id)).length} positive), ${test.length} test`);
+      const tpls: Record<string, Volume3D> = { neg: onTpl(neg), pos: onTpl(pos), all: onTpl(all) };
+      log(`fold ${k}: ${train.length} train (${train.filter((id) => positive.get(id)).length} positive), ${test.length} test`);
       for (const id of test) {
         const pending = VARIANTS.filter((v) => !done(id, v));
         if (!pending.length) continue;
         const s = subjects.find((r) => r.SubjectID === id)!;
         const pet = nii(`${DIR}/${id}_T0_${TRACER}.nii`);
-        const t0 = performance.now();
-        const aff = affineToTemplate(img(g), img(pet), brain, "ncc");
-        const tAff = (performance.now() - t0) / 1000;
+        // Affine registrations are shared between variants (key template-cost).
+        const affs = new Map<string, { matrix: ReturnType<typeof affineToTemplate>["matrix"]; template: Volume3D; sec: number }>();
+        const affine = (tplName: string, cost: "ncc" | "nmi") => {
+          const key = `${tplName}-${cost}`;
+          if (!affs.has(key)) {
+            const t0 = performance.now();
+            if (tplName === "pick") {
+              const a = affineToTemplate(img(tpls.neg), img(pet), brain, cost), b = affineToTemplate(img(tpls.pos), img(pet), brain, cost);
+              const best = a.after <= b.after ? { matrix: a.matrix, template: tpls.neg } : { matrix: b.matrix, template: tpls.pos };
+              affs.set(key, { ...best, sec: (performance.now() - t0) / 1000 });
+            } else affs.set(key, { matrix: affineToTemplate(img(tpls[tplName]), img(pet), brain, cost).matrix, template: tpls[tplName], sec: (performance.now() - t0) / 1000 });
+          }
+          return affs.get(key)!;
+        };
         for (const v of pending) {
+          const [kind, tplName, cost] = v.split("-") as [string, string, "ncc" | "nmi"];
+          const aff = affine(tplName, cost);
+          const tAff = aff.sec;
           const t1 = performance.now();
           let n: Normalization = { subjectId: id, templateName: "petonly", grid, affine: aff.matrix, field: fieldFromAffine(grid, aff.matrix), kind: "affine" };
-          if (v !== "affine") {
-            const w = estimateWarp({ template: img(g), subject: img(pet), affine: aff.matrix, weights: brain, components: v === "warp-adapt" ? [comp] : undefined }, { ...DEFAULT_WARP, regularization: REG });
+          if (kind !== "affine") {
+            const w = estimateWarp({ template: img(aff.template), subject: img(pet), affine: aff.matrix, weights: brain, components: kind === "warpa" ? [comp] : undefined }, { ...DEFAULT_WARP, regularization: REG });
             n = { ...n, field: w.field, kind: "nonlinear" };
           }
           const d = resampleAtPoints(pet, worldToVoxelTransform(pet.geometry), pullbackPositions(n, IDENTITY_MAT4), "linear");
@@ -173,7 +196,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
             const ref = means.find((m) => m.name === "Reference")!.mean;
             for (const roi of ROI_NAMES) rows.push([name, id, k, roi, (means.find((m) => m.name === roi)!.mean / ref).toFixed(5), Number(s[`${CSV_ROI[roi]}_SUVR`]).toFixed(5), sec.toFixed(1)].join(","));
             const meta = means.find((m) => m.name === "MetaTemporal")!.mean / ref;
-            console.log(`${name} ${id}: Meta SUVR ${meta.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
+            log(`${name} ${id}: Meta SUVR ${meta.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
           }
         }
         writeFileSync(outFile, rows.join("\n") + "\n");
@@ -201,7 +224,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
         const sd = (ba.upper - ba.bias) / 1.96;
         const line = [v, roi, sel.length, raw.slope.toFixed(4), raw.intercept.toFixed(2), raw.r2.toFixed(4), levelA(raw).pass ? "pass" : "fail", baRaw.bias.toFixed(2), suvrFit.r2.toFixed(4), b.slope.toFixed(4), b.intercept.toFixed(2), b.r2.toFixed(4), ba.bias.toFixed(2), sd.toFixed(2), iccAgreement(ctrB, ctrStd).toFixed(4)].join(",");
         summary.push(line);
-        console.log(line);
+        log(line);
       }
     writeFileSync(`${OUT}/petonly_${TRACER}_${TAG}_summary.csv`, summary.join("\n") + "\n");
     expect(parsed.length).toBeGreaterThan(0);
