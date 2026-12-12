@@ -140,3 +140,13 @@ einem geladenen `iy_` wird zum Angebot „als Inversfeld übernehmen“.
 - **Modulation:** Für Volumen- oder Dichtekarten (z. B. GM-Dichte) wäre eine Jacobi-Korrektur nötig. SUVR, z-Werte und
   parametrische Karten sind Intensitäten und werden nicht moduliert.
 - **Auflösung:** Daten im 2-mm-MNI-Raum bleiben auch im 1-mm-T1 2-mm-Information; die Anzeige wird nur feiner.
+
+## Stand der Umsetzung
+
+| Schritt | Stand |
+|---|---|
+| RT1 Kern | `src/normalization/inverse.ts` (Fixpunkt-Inversion auf 2-mm-Hilfsraster, Residuum gegen den affinen Anteil, `inversePositions`, `inverseAtPoints`), Worker `src/workers/inverse.worker.ts`. Tests: affin exakt, nichtlineare Verformung (8 mm) Rundweg Median < 0,1 mm, 99. Perzentil < 0,5 mm, Bild-Rundweg. Laufzeit MNI 2 mm: Inversion ≈ 3 s, Positionen für 256³ ≈ 2 s. |
+| RT2 Dateien | `iy_*.nii` schreiben (`buildInverseDeformationField`) und als Inversfeld lesen (`inverseFromField`, affine Anpassung + Residuum); Test Datei-Rundweg. |
+| RT3 Zuordnung | `normalizations` (bis zu 6, Schlüssel Subjekt · Vorlage · Art) statt einer einzelnen; `derivedFrom.normalizationKey` an allen Standardraum-Datensätzen (auch SUVR, IMCALC, Kinetik); Projektdatei mit Normalisierungen und importierten `iy_`-Feldern, alte Projektdateien werden übernommen. |
+| RT4 Oberfläche | Karte „3 · Zurück in den Patientenraum“, Kontextaktion „In den Patientenraum …“ in der Datensatzliste, QC-Hinweis, `iy_`-Export auf dem Raster des Subjekts. Karten mit NaN (z-Karten) werden normiert interpoliert. |
+| RT5 Einbindung | Kortexdicke: z-Karte zusätzlich im Patientenraum entlang der eigenen Rinde (Norm-Mittelwert/SD über die inverse Verformung an jedem Kortexvoxel). SUVR, VOIs und Kinetik-Karten laufen über Karte 3. |
