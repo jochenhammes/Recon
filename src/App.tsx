@@ -121,6 +121,8 @@ import { type EditOp, type VoiAction, changesGrid, countAffected, describeEdit }
 import { type LoadedVolume, decompressGzip, loadVolumeFromFiles } from "./viewer/volumeLoader";
 import { UploadPanel } from "./components/UploadPanel";
 import { VolumeUploadPanel } from "./components/VolumeUploadPanel";
+import { WelcomeDrop } from "./components/WelcomeDrop";
+import { mergeProjectionSets, parseSpectDicom } from "./dicom/parse";
 import { ReconControls } from "./components/ReconControls";
 import { ExportPanel } from "./components/ExportPanel";
 import { buildSinogram } from "./recon/sinogram";
@@ -3771,23 +3773,33 @@ function App() {
     updateEntry(id, { dataset: { ...e.dataset, displayName, originalName, ...(derivedFrom ? { derivedFrom } : {}) } });
   }
 
+  function uploadBusyChange(b: boolean) {
+    setLoadBusy(b);
+    if (b) loadDecisions.current = [];
+    else {
+      const d = loadDecisions.current;
+      const hidden = d.filter((x) => !x.shown);
+      if (hidden.length)
+        setNotice(
+          tx("{length} {v} geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", { length: d.length, v: d.length === 1 ? tx("Datensatz") : tx("Datensätze"), v2: hidden.map((h) => h.name).join(", ") }),
+        );
+    }
+  }
+
+  /** SPECT raw projections dropped on the start screen: parse, then open the reconstruction in the data panel. */
+  async function loadSpectProjections(files: File[]) {
+    const sets = await Promise.all(files.map(async (f) => parseSpectDicom(await f.arrayBuffer(), f.name)));
+    handleLoaded(mergeProjectionSets(sets));
+    setActiveTab("data");
+    setPanelOpen(true);
+  }
+
   const uploadPanel = (
   <VolumeUploadPanel
     title={entries.length ? tx("Weiteren Datensatz laden") : tx("Volumen laden")}
     onLoaded={handleVolumeLoaded}
     onProjectFile={(f) => void openProjectFile(f)}
-    onBusyChange={(b) => {
-      setLoadBusy(b);
-      if (b) loadDecisions.current = [];
-      else {
-        const d = loadDecisions.current;
-        const hidden = d.filter((x) => !x.shown);
-        if (hidden.length)
-          setNotice(
-            tx("{length} {v} geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", { length: d.length, v: d.length === 1 ? tx("Datensatz") : tx("Datensätze"), v2: hidden.map((h) => h.name).join(", ") }),
-          );
-      }
-    }}
+    onBusyChange={uploadBusyChange}
     description={tx("PET, SPECT, CT oder MRT als DICOM (Datei oder Serie) bzw. NIfTI – beliebig viele.")}
     compact={entries.length > 0}
   />
@@ -5100,32 +5112,15 @@ function App() {
         />
       ) : (
         <div className="welcome">
-          <div className="welcome-card">
-            <h2>{tx("Willkommen in Recon Studio")}</h2>
-            <p>
-              {projectionSet
-                ? tx("Rohdaten geladen – im Panel „Daten“ die Rekonstruktion starten.")
-                : tx("PET-, SPECT-, CT- oder MRT-Daten als DICOM (einzeln oder als Serie) bzw. NIfTI laden, SPECT-Rohdaten rekonstruieren, analysieren, bearbeiten, coregistrieren und exportieren.")}
-            </p>
-            {!projectionSet && (
-              <div className="welcome-actions">
-                <button
-                  className="primary-btn"
-                  onClick={() => {
-                    setActiveTab("data");
-                    setPanelOpen(true);
-                  }}
-                >
-                  {tx("Daten laden")}
-                </button>
-                <button className="secondary-btn" disabled={!!projectBusy} onClick={() => projectInput.current?.click()}>
-                  {projectBusy === "open" ? tx("Wird geöffnet …") : tx("Projekt öffnen …")}
-                </button>
-              </div>
-            )}
-            {projectError && <div className="error-banner">{projectError}</div>}
-            <p className="welcome-note">{tx("Alle Daten werden ausschließlich lokal im Browser verarbeitet.")}</p>
-          </div>
+          <WelcomeDrop
+            onLoaded={handleVolumeLoaded}
+            onBusyChange={uploadBusyChange}
+            onProjectFile={(f) => void openProjectFile(f)}
+            onSpectProjections={loadSpectProjections}
+            message={projectionSet ? tx("Rohdaten geladen – im Panel „Daten“ die Rekonstruktion starten.") : undefined}
+            projectBusy={!!projectBusy}
+            projectError={projectError}
+          />
         </div>
       )}
       {notice && (

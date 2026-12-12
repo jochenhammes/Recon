@@ -3186,3 +3186,50 @@ select.dos-unit {
   color: #9aa0b0;
   font-size: 11px;
 }
+
+/* Start screen as drop area */
+.welcome-drop {
+  max-width: 560px;
+  cursor: pointer;
+  border: 1.5px dashed var(--border-strong);
+  transition: border-color 0.15s, background 0.15s;
+}
+.welcome-drop:hover,
+.welcome-drop:focus-visible,
+.welcome-drop.over {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  outline: none;
+}
+.welcome-drop.busy {
+  cursor: progress;
+}
+.welcome-drop-cta {
+  font-size: 15px;
+  color: var(--text-h);
+  margin: 0 0 16px;
+}
+.welcome-formats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  text-align: left;
+  font-size: 12.5px;
+  margin: 0 0 16px;
+}
+.welcome-formats dt {
+  font-weight: 600;
+  color: var(--text-h);
+}
+.welcome-formats dd {
+  margin: 0;
+  color: var(--text);
+}
+@media (max-width: 520px) {
+  .welcome-formats {
+    grid-template-columns: 1fr;
+  }
+  .welcome-formats dd {
+    margin-bottom: 6px;
+  }
+}

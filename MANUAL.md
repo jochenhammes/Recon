@@ -90,6 +90,11 @@ Alles wird lokal im Browser berechnet; Daten werden nirgendwohin hochgeladen.
 
 ![PET/CT geladen, mit Schlagworten](docs/images/10-daten-petct.jpg)
 
+Solange noch nichts geladen ist, ist die **ganze Startkarte in der Bildmitte eine Ablagefläche**: Dateien oder Ordner
+hineinziehen oder die Karte anklicken (öffnet den Dateidialog). Die Karte nennt die lesbaren Formate. Sie erkennt selbst,
+ob es sich um Bilddaten, SPECT-Rohdaten (DICOM-NM-Projektionen → Rekonstruktion im Bereich *Daten*) oder eine
+Projektdatei (`.recon`) handelt. Weitere Daten lädt man danach über den Bereich *Daten*:
+
 1. Bereich **Daten** öffnen.
 2. Dateien oder ganze Ordner in das Feld *„Dateien oder Ordner hierher ziehen“* ziehen oder anklicken
    (*Ordner wählen* für eine DICOM-Serie).

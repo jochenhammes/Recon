@@ -350,6 +350,28 @@ function readPixelFrames(dataSet: DataSet, numberOfFrames: number, rows: number,
   }
 }
 
+/**
+ * True if the file looks like SPECT raw projections (NM multi-frame, ImageType … TOMO but not RECON, or rotation
+ * information without a slice vector). Reads only the header; never throws.
+ */
+export function isSpectProjectionDicom(arrayBuffer: ArrayBuffer): boolean {
+  try {
+    const byteArray = new Uint8Array(arrayBuffer);
+    let ds: DataSet;
+    try {
+      ds = dicomParser.parseDicom(byteArray, { untilTag: TAG.PixelData });
+    } catch {
+      ds = dicomParser.parseDicom(byteArray, { untilTag: TAG.PixelData, TransferSyntaxUID: "1.2.840.10008.1.2.1" });
+    }
+    if (ds.string(TAG.Modality) !== "NM" || (readNumeric(ds, TAG.NumberOfFrames) ?? 1) < 2) return false;
+    const imageType = (ds.string("x00080008") ?? "").toUpperCase();
+    if (/RECON/.test(imageType) || ds.elements["x00540080"]) return false;
+    return /TOMO/.test(imageType) || !!ds.elements[TAG.RotationInformationSequence] || !!ds.elements[TAG.DetectorInformationSequence];
+  } catch {
+    return false;
+  }
+}
+
 /** Parses a single NM (Nuclear Medicine) multi-frame DICOM file containing SPECT raw projections. */
 export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): SpectProjectionSet {
   const byteArray = new Uint8Array(arrayBuffer);
