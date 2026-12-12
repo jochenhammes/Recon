@@ -878,7 +878,9 @@ function App() {
       setFocusView(st.focusView ?? "axial");
       setCursor(st.cursor ?? null);
       setUnitMode(st.unitMode ?? "raw");
-      setNormalizations(st.normalizations ?? (st.normalization ? [st.normalization] : []));
+      // Projects before the list of normalizations stored a single one.
+      const legacyNorm = (st as { normalization?: Normalization | null }).normalization;
+      setNormalizations(st.normalizations ?? (legacyNorm ? [legacyNorm] : []));
       setImportedInverses(st.importedInverses ?? []);
       setNormSubjectId(st.normSubjectId ?? null);
       setNormTemplateId(st.normTemplateId ?? null);
