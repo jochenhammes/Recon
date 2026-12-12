@@ -35,10 +35,10 @@ import { runInversePositions, runInvertNormalization } from "./normalization/inv
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
 import { CentaurPanel, type CentaurOutcome } from "./ui/CentaurPanel";
 import { MR_VALIDATION, TRACER_LABELS, TRACER_WINDOWS, type Tracer, tracerFromName } from "./centaur/centaur";
-import { type CentaurRois, ROI_LABELS, loadRois } from "./centaur/rois";
+import { type CentaurRois, type MaskName, ROI_LABELS, loadRois } from "./centaur/rois";
 import { runCentaur as startCentaur } from "./centaur/runCentaur";
 import type { CentaurWorkerResult } from "./workers/centaur.worker";
-import { type CentaurPetTemplate, centaurPetTemplate } from "./centaur/petRoute";
+import { type CentaurPetTemplate, centaurPetTemplate, roisOnGrid } from "./centaur/petRoute";
 import { ctCalibration, petCalibration } from "./centaur/calibrations";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
@@ -227,6 +227,8 @@ function baseName(e: Entry): string {
 const CENTILOID_VOI_SPACE = "MNI (SPM avg152)";
 /** Space of an own atlas loaded in the atlas card (MNI variant unknown). */
 const OWN_ATLAS_SPACE = "MNI";
+/** Space of the CenTauR ROI set the app uses (CenTauR_to_MNI_nLin). */
+const CENTAUR_ROI_SPACE = "MNI152 2009c";
 
 function entrySpace(e: Entry): string | undefined {
   const d = e.dataset;
@@ -496,6 +498,8 @@ function App() {
   /** Mean tau-PET template for the PET-only route (user-loaded: GAAIN-derived, not shipped). */
   const [centaurPetTpl, setCentaurPetTpl] = useState<(CentaurPetTemplate & { fileName: string }) | null>(null);
   const centaurRun = useRef<{ cancel: () => void } | null>(null);
+  /** Normalization of the last CenTauR run (subject = T1, CT or the PET itself) for the control view. */
+  const centaurQc = useRef<{ n: Normalization; petId: string } | null>(null);
   const centaurCancelled = useRef(false);
   /** Last segmentation for CenTauR (per T1 volume), so a second tracer or PET needs no new segmentation. */
   const centaurSeg = useRef<{ vol: Volume3D; seg: BrainSegResult } | null>(null);
@@ -2671,6 +2675,10 @@ function App() {
           if (named && named !== tracer) warnings.push(tx("Header nennt „{tracerName}“, gewählt ist {tracer}.", { tracerName: w.tracerName ?? "", tracer: TRACER_LABELS[tracer] }));
         }
       }
+      // The normalization belongs to the subject image of the route: T1 (MR), CT, or the PET itself (PET-only).
+      const qcNorm: Normalization = { ...out.normalization, subjectId: route === "pet" ? pet.id : t1!.id, templateName: "MNI152 2009c (CenTauR)" };
+      centaurQc.current = { n: qcNorm, petId: pet.id };
+      setNormalization(qcNorm);
       setCentaurOutcome({ result: out.result, means: out.means, datasetLabel: pet.dataset.displayName, warnings, seconds: (performance.now() - started) / 1000 });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setCentaurError(tx("CenTauR-Bestimmung fehlgeschlagen: {v}", { v: e instanceof Error ? e.message : String(e) }));
@@ -2678,6 +2686,36 @@ function App() {
       setCentaurStatus(null);
       setCentaurRunning(false);
       centaurRun.current = null;
+    }
+  }
+
+  /**
+   * Control view of the last CenTauR run: the PET pulled into MNI152 2009c with the run's normalization, and the
+   * CenTauR ROIs as label overlay (1 reference, 2 frontal, 3 mesial temporal, 4 meta temporal, 5 temporoparietal,
+   * 6 rest of the universal ROI).
+   */
+  async function showCentaurQc() {
+    const qc = centaurQc.current;
+    if (!qc || !centaurRois) return;
+    setCentaurError(null);
+    try {
+      const template = entries.find((e) => e.dataset.template?.kind === "T1" && sameGrid(qc.n.grid, e.dataset.current)) ?? addDataset(await loadBundledMni());
+      const created = await transferToStandardSpace(qc.n, [qc.petId], "linear", template);
+      const base = template.dataset.current;
+      const rois = roisOnGrid(centaurRois, base);
+      const labels = new Float32Array(base.data.length);
+      const order: [MaskName, number][] = [["Universal", 6], ["Temporoparietal", 5], ["MetaTemporal", 4], ["MesialTemporal", 3], ["Frontal", 2], ["Reference", 1]];
+      for (const [name, value] of order) {
+        const v = rois.volumes[name];
+        if (v) for (let i = 0; i < labels.length; i++) if (v.data[i] > 0.5) labels[i] = value;
+      }
+      const table = new Map(order.map(([name, value]) => [value, value === 6 ? tx("Universal (übrige)") : tx(ROI_LABELS[name])]));
+      const d = createDataset(base.withData(labels), { kind: "reconstruction" }, tx("CenTauR-ROIs"));
+      const atlas = addDataset({ ...d, atlas: { name: tx("CenTauR-ROIs (GAAIN)"), labels: table }, standardSpace: CENTAUR_ROI_SPACE });
+      addOverlay(atlas.id);
+      if (created[0]) setActiveId(created[0].id);
+    } catch (e) {
+      setCentaurError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -4613,6 +4651,7 @@ function App() {
         defaultCtId={(ctEntries.find((e) => e.dataset.current.geometry.frameOfReferenceUid && e.dataset.current.geometry.frameOfReferenceUid === (centaurPets.find((p) => datasetModality(p.dataset) === "PT") ?? centaurPets[0])?.dataset.current.geometry.frameOfReferenceUid) ?? ctEntries[0])?.id ?? null}
         petTemplate={centaurPetTpl ? { label: `${centaurPetTpl.fileName} – ${centaurPetTpl.note}`, tracer: centaurPetTpl.tracer } : null}
         onLoadPetTemplate={(f) => void loadCentaurPetTemplate(f)}
+        onShowQc={() => void showCentaurQc()}
         onCancel={() => {
           centaurCancelled.current = true;
           centaurRun.current?.cancel();

@@ -91,4 +91,8 @@ export const centaur: Record<string, string> = {
   "Ohne Kalibrierung: In Klammern der CTR-Bereich für SUVR ± {p} % (Abweichung der unkalibrierten PET-only- bzw. affinen SUVR von der Standardmethode bei MK-6240 und Flortaucipir bis etwa 10 %). „Grenzwertig“: Die Einordnung kann innerhalb dieses Bereichs kippen.": "Without calibration: in brackets the CTR range for SUVR ± {p} % (deviation of the uncalibrated PET-only or affine SUVR from the standard method for MK-6240 and flortaucipir up to about 10 %). “Borderline”: the classification may flip within this range.",
   "PET → CT coregistrieren": "Coregister PET → CT",
   "CT → MNI (affin, CT-Vorlage)": "CT → MNI (affine, CT template)",
+  "Universal (übrige)": "Universal (remainder)",
+  "CenTauR-ROIs": "CenTauR ROIs",
+  "CenTauR-ROIs (GAAIN)": "CenTauR ROIs (GAAIN)",
+  "Kontrollansicht: PET im MNI-Raum mit ROIs": "Control view: PET in MNI space with ROIs",
 };

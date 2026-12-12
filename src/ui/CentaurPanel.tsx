@@ -43,6 +43,8 @@ export interface CentaurPanelProps {
   /** Loaded tau-PET template of the PET-only route (label for display, tracer it names). */
   petTemplate: { label: string; tracer: Tracer | null } | null;
   onLoadPetTemplate: (file: File) => void;
+  /** Control view: PET in MNI space with the ROIs as overlay. */
+  onShowQc: () => void;
   onCancel: () => void;
   outcome: CentaurOutcome | null;
   error: string | null;
@@ -297,6 +299,11 @@ export function CentaurPanel(props: CentaurPanelProps) {
               {w}
             </div>
           ))}
+          <div className="button-row">
+            <button className="secondary-btn" onClick={props.onShowQc}>
+              {t("Kontrollansicht: PET im MNI-Raum mit ROIs")}
+            </button>
+          </div>
           <BigTable title={t("CenTauR – {datasetLabel}", { datasetLabel: o.datasetLabel })}>
             <table className="region-table">
               <thead>
