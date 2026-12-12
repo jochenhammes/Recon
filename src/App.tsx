@@ -2783,7 +2783,7 @@ function App() {
           const nv = normVolumes(norms, cov);
           add(std(nv.mean.data, tx("Kortexdicke Mittelwert ({v})", { v: prof }), { kindLabel: tx("Norm"), valueUnit: "mm" }), { window: [0, 5], lut: "hot", opacity: 0.8, visible: false });
           add(std(nv.sd.data, tx("Kortexdicke SD ({v})", { v: prof }), { kindLabel: tx("Norm"), valueUnit: "mm" }), { window: [0, 1], lut: "hot", opacity: 0.8, visible: false });
-          overlay = add(std(zMap(mniTh.thickness, nv.mean.data, nv.sd.data), tx("Kortexdicke z ({v}) · {displayName}", { v: prof, displayName: t1.dataset.displayName }), { kindLabel: "Z", valueUnit: "z" }), { window: [-4, 4], lut: "diverging", opacity: 0.8, visible: true });
+          overlay = add(std(zMap(mniTh.thickness, nv.mean.data, nv.sd.data, mniTh.cortex), tx("Kortexdicke z ({v}) · {displayName}", { v: prof, displayName: t1.dataset.displayName }), { kindLabel: "Z", valueUnit: "z" }), { window: [-4, 4], lut: "diverging", opacity: 0.8, visible: true });
           if (cov.age < model.ageRange[0] || cov.age > model.ageRange[1]) warnings.push(tx("Das Alter liegt außerhalb des Bereichs der Normdaten – die Erwartungswerte sind extrapoliert."));
         }
         setEntries((prev) => [...prev, ...created]);

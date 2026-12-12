@@ -59,4 +59,10 @@ describe("zMap", () => {
     expect(z[0]).toBeCloseTo(-1);
     expect([z[1], z[2], z[3]].every(Number.isNaN)).toBe(true);
   });
+  it("keeps only the subject's own cortex when a mask is given", () => {
+    const z = zMap(Float32Array.of(2, 2, 2), Float32Array.of(2.5, 2.5, 2.5), Float32Array.of(0.5, 0.5, 0.5), Float32Array.of(1, 0.4, 0.5));
+    expect(z[0]).toBeCloseTo(-1);
+    expect(Number.isNaN(z[1])).toBe(true);
+    expect(z[2]).toBeCloseTo(-1);
+  });
 });

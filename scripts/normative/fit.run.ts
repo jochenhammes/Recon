@@ -109,13 +109,13 @@ function fitAll(recs: Rec[], nMask: number, labels: number[]): Fits {
 }
 
 /**
- * Share of controls with cortex in a voxel from which the z-map is shown (app default, stored in model.json). On the
- * 2 mm grid the ribbons of different subjects overlap only partly: ≥ 0.8 leaves only ~3000 voxels (IXI), ≥ 0.5 the
- * cortical band (~64000 voxels).
+ * Floor of the share of controls with cortex in a voxel (app default, stored in model.json). The z-map follows the
+ * subject's own ribbon (cortex mask ≥ 0.5); the floor only drops voxels where hardly any control had cortex. On the
+ * 2 mm grid the ribbons of different subjects overlap only partly (IXI: ≥ 0.8 in ~3000 voxels, ≥ 0.2 in ~132000).
  */
-const MIN_FREQUENCY = Number(env("MIN_FREQUENCY", "0.5"));
+const MIN_FREQUENCY = Number(env("MIN_FREQUENCY", "0.2"));
 
-/** z-values of held-out controls: per subject the mean z over cortex voxels (frequency ≥ MIN_FREQUENCY), and of the global thickness. */
+/** z-values of held-out controls: per subject the mean z over its own cortex voxels (as in the app), and of the global thickness. */
 function holdoutCheck(fits: Fits, held: Rec[], nMask: number): string[] {
   const lines: string[] = [];
   const zg: number[] = [], zv: number[] = [], zvSd: number[] = [];
@@ -126,7 +126,7 @@ function holdoutCheck(fits: Fits, held: Rec[], nMask: number): string[] {
     const m = loadMni(r.id, nMask);
     const z: number[] = [];
     for (let q = 0; q < nMask; q++) {
-      if (fits.frequency[q] < MIN_FREQUENCY || !Number.isFinite(m.thickness[q]) || !Number.isFinite(v.mean[q])) continue;
+      if (m.cortex[q] < 128 || fits.frequency[q] < MIN_FREQUENCY || !Number.isFinite(m.thickness[q]) || !Number.isFinite(v.mean[q])) continue;
       z.push((m.thickness[q] - v.mean[q]) / v.sd[q]);
     }
     if (!z.length) continue;

@@ -527,8 +527,9 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
 - **Mit Normdaten:**
   - *Kortexdicke Mittelwert (IXI, Alter, Geschlecht, Feldstärke)* und *Kortexdicke SD (…)*: die erwartete Dicke gesunder Kontrollen für dieses Profil.
   - *Kortexdicke z*: (Patient − Mittelwert) / SD je Voxel.
-  - Die z-Karte ist nur dort definiert, wo die Mehrheit (mindestens 50 %) der Kontrollen nach der Normalisierung Kortex
-    hatte; auf dem 2-mm-Raster ist das das Kortexband (strengere Grenzen ließen fast nichts übrig).
+  - Die z-Karte folgt dem **eigenen Kortexband des Probanden** (seine Kortexmaske, in den MNI-Raum übertragen): an
+    jeder Stelle seiner Rinde zeigt die Farbe, ob die Dicke über (rot) oder unter (blau) der Erwartung liegt. Ausgespart
+    bleiben nur Stellen, an denen kaum eine Kontrolle (unter 20 %) Kortex hatte, etwa bei Fehlregistrierung.
   - Mittelwert und SD tragen „Mittelwert“ und „SD“ im Namen. **IMCALC** erkennt sie deshalb für eigene z-Rechnungen automatisch.
 - **3D-Darstellung:** Dickenkarte (MNI) und z-Karte lassen sich in der vierten Kachel auf die Kortexoberfläche
   projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)); für die z-Karte bietet sich
@@ -548,7 +549,7 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
   Cuneus und lingual (1,5–1,9 mm), am dicksten entorhinal und Insel (3,0–3,5 mm).
 - **Prüfung an zurückgehaltenen Kontrollen** (Modell aus 381, geprüft an 43): z der globalen Dicke im Mittel 0,01
   (SD 0,86); Voxel-z gemittelt je Kontrolle 0,01 (SD 0,29), Streuung innerhalb einer Kontrolle 0,88 (erwartet ≈ 1) – diese
-  Voxelwerte stammen aus dem Kernbereich mit ≥ 80 % Kortex.
+  Voxelwerte stammen aus dem Kernbereich mit ≥ 80 % Kortex; der nächste Fit prüft das ganze eigene Kortexband.
 - **Modell je Voxel und Region:** Dicke = β₀ + β₁·a + β₂·a² + β₃·weiblich + β₄·[3 T], mit a = (Alter − 50)/10. Die Streuung hängt linear vom Alter ab.
 - **Fehlende Normkarten:** In Ausgaben ohne `public/normative/thickness-ixi/` rechnet die Karte nur die Dicke.
 
