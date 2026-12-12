@@ -167,6 +167,8 @@ interface DetectorInfo {
   startAngleDeg?: number;
   /** Row-direction (increasing-column) cosines from ImageOrientationPatient, first 3 of 6 values. */
   rowDirection?: [number, number, number];
+  /** Column-direction (increasing-row) cosines, last 3 of 6 values. */
+  columnDirection?: [number, number, number];
 }
 
 function readDetectorInformationSequence(dataSet: DataSet): DetectorInfo[] {
@@ -178,7 +180,9 @@ function readDetectorInformationSequence(dataSet: DataSet): DetectorInfo[] {
     const orientation = readNumericArray(itemDataSet, TAG.ImageOrientationPatient);
     const rowDirection: [number, number, number] | undefined =
       orientation && orientation.length >= 3 ? [orientation[0], orientation[1], orientation[2]] : undefined;
-    return { startAngleDeg, rowDirection };
+    const columnDirection: [number, number, number] | undefined =
+      orientation && orientation.length >= 6 ? [orientation[3], orientation[4], orientation[5]] : undefined;
+    return { startAngleDeg, rowDirection, columnDirection };
   });
 }
 
@@ -438,12 +442,18 @@ export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): Spe
     pixels: columnFlips[detectorVector[i]] ? mirrorColumns(pixels, rows, cols) : pixels,
   }));
 
+  // Head–foot direction of the projection rows (patient z in LPS: + = cranial).
+  const topOrientation = readNumericArray(dataSet, TAG.ImageOrientationPatient);
+  const columnDirection = detectorInfos.find((d) => d.columnDirection)?.columnDirection ?? (topOrientation && topOrientation.length >= 6 ? topOrientation.slice(3, 6) : undefined);
+  const firstRowCranial = columnDirection && Math.abs(columnDirection[2]) > 0.5 ? columnDirection[2] < 0 : true;
+
   return {
     rows,
     cols,
     pixelSpacingMm,
     numDetectors,
     frames,
+    firstRowCranial,
     meta: {
       patientId: dataSet.string(TAG.PatientID),
       studyDate: dataSet.string(TAG.StudyDate),
@@ -480,6 +490,7 @@ export function mergeProjectionSets(sets: SpectProjectionSet[]): SpectProjection
     pixelSpacingMm: first.pixelSpacingMm,
     numDetectors,
     frames,
+    firstRowCranial: first.firstRowCranial,
     meta: { ...first.meta, sourceFileName: sets.map((s) => s.meta.sourceFileName).join(", ") },
   };
 }

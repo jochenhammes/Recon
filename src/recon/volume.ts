@@ -32,3 +32,10 @@ export function reconstructSliceRange(
   }
   return out;
 }
+
+/** Copy of a stack with the slice order reversed (slice = `sliceSize` contiguous values). */
+export function reverseSlices(data: Float32Array, slices: number, sliceSize: number): Float32Array {
+  const out = new Float32Array(data.length);
+  for (let k = 0; k < slices; k++) out.set(data.subarray(k * sliceSize, (k + 1) * sliceSize), (slices - 1 - k) * sliceSize);
+  return out;
+}

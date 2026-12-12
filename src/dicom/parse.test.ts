@@ -329,3 +329,14 @@ describe("mergeProjectionSets", () => {
     expect(() => mergeProjectionSets([a, b])).toThrow(DicomParseError);
   });
 });
+
+describe("head–foot direction of the projection rows", () => {
+  const build = (iop?: [number, number, number, number, number, number]) =>
+    parseSpectDicom(
+      buildSyntheticNmDicom({ rows: 2, cols: 2, pixelSpacingMm: [4, 4], detectorVector: [0, 0], frameValues: [1, 2], numDetectors: 1, ...(iop ? { detectorInfo: [{ imageOrientationPatient: iop }] } : {}) }),
+      "x.dcm",
+    );
+  it("column direction towards the feet (0,0,-1): first row is cranial", () => expect(build([1, 0, 0, 0, 0, -1]).firstRowCranial).toBe(true));
+  it("column direction towards the head (0,0,1): first row is caudal", () => expect(build([1, 0, 0, 0, 0, 1]).firstRowCranial).toBe(false));
+  it("no orientation: projections are assumed head up", () => expect(build().firstRowCranial).toBe(true));
+});

@@ -114,3 +114,10 @@ describe("reconstructSliceOSEM", () => {
     expect(residual(4)).toBeLessThan(residual(1));
   });
 });
+
+describe("reverseSlices", () => {
+  it("reverses the slice order and keeps the voxels within a slice", async () => {
+    const { reverseSlices } = await import("./volume");
+    expect([...reverseSlices(Float32Array.from([1, 2, 3, 4, 5, 6]), 3, 2)]).toEqual([5, 6, 3, 4, 1, 2]);
+  });
+});

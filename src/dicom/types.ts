@@ -20,6 +20,12 @@ export interface SpectProjectionSet {
   numDetectors: number;
   /** All frames, in file order (not necessarily angle-sorted). */
   frames: ProjectionFrame[];
+  /**
+   * True if the first projection row is the cranial end (ImageOrientationPatient column direction towards the
+   * feet, or no orientation given: projections are stored head up). The reconstructed slices are then reversed so
+   * that the slice index runs from feet to head.
+   */
+  firstRowCranial: boolean;
   /** Free-text summary fields for display purposes. */
   meta: {
     patientId?: string;

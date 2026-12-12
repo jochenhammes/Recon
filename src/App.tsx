@@ -126,7 +126,7 @@ import { mergeProjectionSets, parseSpectDicom } from "./dicom/parse";
 import { ReconControls } from "./components/ReconControls";
 import { ExportPanel } from "./components/ExportPanel";
 import { buildSinogram } from "./recon/sinogram";
-import type { ReconParams } from "./recon/volume";
+import { type ReconParams, reverseSlices } from "./recon/volume";
 import { reconstructVolume } from "./workers/workerPool";
 import { type ColorLut, Volume3D, migrateLut } from "./viewer/volume";
 import { Viewer, type ViewerProps } from "./viewer/Viewer";
@@ -1157,7 +1157,9 @@ function App() {
       const result = await reconstructVolume(sino, params, (frac) => setProgress(frac), controller.signal);
       const [spacingRow, spacingCol] = projectionSet.pixelSpacingMm;
       const voxelSpacingMm: [number, number, number] = [spacingRow, spacingCol, spacingCol];
-      const vol = new Volume3D(result.data, result.rows, result.cols, result.cols, voxelSpacingMm);
+      // Slice index must run feet → head (identity geometry, LPS); projections usually store the head in row 0.
+      const data = projectionSet.firstRowCranial ? reverseSlices(result.data, result.rows, result.cols * result.cols) : result.data;
+      const vol = new Volume3D(data, result.rows, result.cols, result.cols, voxelSpacingMm);
       addDataset(createDataset(vol, { kind: "reconstruction", reconParams: params }, projectionSet.meta.sourceFileName));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
