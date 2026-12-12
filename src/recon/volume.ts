@@ -3,9 +3,24 @@ import { reconstructSliceFBP } from "./fbp";
 import { reconstructSliceOSEM } from "./osem";
 import { getSliceSinogram, type Sinogram } from "./sinogram";
 
-export type ReconParams =
+/** Uniform attenuation correction after Chang (first order), applied after the reconstruction. */
+export interface ChangParams {
+  method: "chang";
+  /** Linear attenuation coefficient (cm⁻¹). */
+  mu: number;
+  /** Where μ came from: nuclide table (effective or narrow beam) or entered by hand. */
+  muSource: "effective" | "narrow" | "manual";
+  /** Nuclide the μ belongs to (e.g. "I-123"), if detected. */
+  nuclide?: string;
+  contour: "threshold" | "ellipse";
+  /** Contour threshold in % of the robust maximum. */
+  thresholdPct: number;
+}
+
+export type ReconParams = (
   | { algorithm: "fbp"; filterType: RampFilterType }
-  | { algorithm: "osem"; numSubsets: number; numIterations: number };
+  | { algorithm: "osem"; numSubsets: number; numIterations: number }
+) & { attenuation?: ChangParams };
 
 /**
  * Reconstructs axial slices [zStart, zEnd) of the given sinogram, returning a flat

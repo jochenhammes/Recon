@@ -127,7 +127,8 @@ import { ReconControls } from "./components/ReconControls";
 import { ExportPanel } from "./components/ExportPanel";
 import { buildSinogram } from "./recon/sinogram";
 import { type ReconParams, reverseSlices } from "./recon/volume";
-import { reconstructVolume } from "./workers/workerPool";
+import { changFactorsParallel, reconstructVolume } from "./workers/workerPool";
+import { bodyContour } from "./recon/contour";
 import { type ColorLut, Volume3D, migrateLut } from "./viewer/volume";
 import { Viewer, type ViewerProps } from "./viewer/Viewer";
 import { autoMipId } from "./viewer/mipChoice";
@@ -1154,13 +1155,35 @@ function App() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const result = await reconstructVolume(sino, params, (frac) => setProgress(frac), controller.signal);
+      const ac = params.attenuation;
+      const share = ac ? 0.7 : 1;
+      const result = await reconstructVolume(sino, params, (frac) => setProgress(frac * share), controller.signal);
       const [spacingRow, spacingCol] = projectionSet.pixelSpacingMm;
       const voxelSpacingMm: [number, number, number] = [spacingRow, spacingCol, spacingCol];
+      const n = result.cols, nz = result.rows;
+      let recon = result.data;
+      let mask: Uint8Array | null = null;
+      if (ac) {
+        // Chang: body contour from the uncorrected reconstruction, then the correction factors per voxel.
+        mask = bodyContour(recon, n, nz, { thresholdPct: ac.thresholdPct, mode: ac.contour });
+        if (!mask.some((v) => v)) throw new Error(tx("Keine Körperkontur gefunden – Schwelle verringern."));
+        const factors = await changFactorsParallel(mask, n, nz, spacingCol / 10, ac.mu, Math.min(128, sino.numAngles), (f) => setProgress(share + (1 - share) * f), controller.signal);
+        recon = Float32Array.from(recon, (v, i) => v * factors[i]);
+      }
       // Slice index must run feet → head (identity geometry, LPS); projections usually store the head in row 0.
-      const data = projectionSet.firstRowCranial ? reverseSlices(result.data, result.rows, result.cols * result.cols) : result.data;
-      const vol = new Volume3D(data, result.rows, result.cols, result.cols, voxelSpacingMm);
-      addDataset(createDataset(vol, { kind: "reconstruction", reconParams: params }, projectionSet.meta.sourceFileName));
+      const flip = (d: Float32Array) => (projectionSet.firstRowCranial ? reverseSlices(d, nz, n * n) : d);
+      const vol = new Volume3D(flip(recon), nz, n, n, voxelSpacingMm);
+      const name = projectionSet.meta.sourceFileName;
+      const entry = addDataset(createDataset(vol, { kind: "reconstruction", reconParams: params }, name));
+      if (mask) {
+        // The contour as label overlay, so it can be checked.
+        const m = mask;
+        const cv = new Volume3D(flip(Float32Array.from(m)), nz, n, n, voxelSpacingMm);
+        const label = tx("Körperkontur (Chang) · {name}", { name });
+        const c = addDataset({ ...createDataset(cv, { kind: "reconstruction" }, label), atlas: { name: label, labels: new Map([[1, tx("Körperkontur")]]) } });
+        updateEntry(c.id, { matrix: entry.matrix });
+        addOverlay(c.id);
+      }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
         setError(tx("Rekonstruktion fehlgeschlagen: {v}", { v: String(e instanceof Error ? e.message : e) }));

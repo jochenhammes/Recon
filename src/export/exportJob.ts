@@ -17,6 +17,7 @@ import { buildTemplateSeries } from "./templateDicomWriter";
 import { buildZip } from "./zip";
 import { derivedFrameOfReference } from "../registration/landmarks";
 
+import { describeAttenuation } from "../recon/attenuation";
 import { t } from "../i18n";
 /** Header edits of a dataset plus the modality chosen in the app (0008,0060), if it differs from the header. */
 export function headerEditsFor(d: LoadedDataset): HeaderEdit[] {
@@ -73,9 +74,10 @@ const FILTER_LABELS: Record<string, string> = {
   butterworth: "Butterworth",
 };
 
-function describeRecon(params: ReconParams | undefined): string {
+export function describeRecon(params: ReconParams | undefined): string {
   if (!params) return "SPECT-Rekonstruktion";
-  return params.algorithm === "fbp" ? `FBP (${FILTER_LABELS[params.filterType] ?? params.filterType})` : t("OSEM ({numSubsets} Subsets, {numIterations} Iterationen)", { numSubsets: params.numSubsets, numIterations: params.numIterations });
+  const base = params.algorithm === "fbp" ? `FBP (${FILTER_LABELS[params.filterType] ?? params.filterType})` : t("OSEM ({numSubsets} Subsets, {numIterations} Iterationen)", { numSubsets: params.numSubsets, numIterations: params.numIterations });
+  return params.attenuation ? `${base}, ${describeAttenuation(params.attenuation)}` : base;
 }
 
 export function safeName(s: string): string {

@@ -60,6 +60,15 @@ const VR_DICTIONARY: Record<string, string> = {
   [TAG.AngularViewVector]: "US",
   [TAG.DetectorInformationSequence]: "SQ",
   [TAG.ImageOrientationPatient]: "DS",
+  // Radiopharmaceutical and energy window (implicit VR files need the SQ entries to descend into items).
+  x00540016: "SQ",
+  [TAG.Radionuclide]: "SQ",
+  x00080104: "LO",
+  x00540012: "SQ",
+  x00540013: "SQ",
+  x00540014: "DS",
+  x00540015: "DS",
+  x00540018: "SH",
 };
 
 function vrCallback(tag: string): string | undefined {
@@ -376,6 +385,24 @@ export function isSpectProjectionDicom(arrayBuffer: ArrayBuffer): boolean {
   }
 }
 
+/**
+ * Radionuclide (CodeMeaning of the RadionuclideCodeSequence inside the RadiopharmaceuticalInformationSequence),
+ * name and centre (keV) of the first energy window.
+ */
+function readNuclideInfo(ds: DataSet): { radionuclide?: string; energyWindowName?: string; energyWindowKeV?: number } {
+  const item = (parent: DataSet, tag: string) => parent.elements[tag]?.items?.[0]?.dataSet;
+  const rp = item(ds, "x00540016");
+  const code = (rp && item(rp, TAG.Radionuclide)) ?? item(ds, TAG.Radionuclide);
+  const radionuclide = code?.string("x00080104")?.trim() || undefined;
+  const ew = item(ds, "x00540012");
+  const energyWindowName = ew?.string("x00540018")?.trim() || undefined;
+  const range = ew && item(ew, "x00540013");
+  const lo = range ? readNumeric(range, "x00540014") : undefined;
+  const hi = range ? readNumeric(range, "x00540015") : undefined;
+  const energyWindowKeV = lo !== undefined && hi !== undefined && hi > lo ? (lo + hi) / 2 : undefined;
+  return { radionuclide, energyWindowName, energyWindowKeV };
+}
+
 /** Parses a single NM (Nuclear Medicine) multi-frame DICOM file containing SPECT raw projections. */
 export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): SpectProjectionSet {
   const byteArray = new Uint8Array(arrayBuffer);
@@ -458,7 +485,7 @@ export function parseSpectDicom(arrayBuffer: ArrayBuffer, fileName: string): Spe
       patientId: dataSet.string(TAG.PatientID),
       studyDate: dataSet.string(TAG.StudyDate),
       manufacturer: dataSet.string(TAG.Manufacturer),
-      radionuclide: dataSet.string(TAG.Radionuclide),
+      ...readNuclideInfo(dataSet),
       sourceFileName: fileName,
     },
   };

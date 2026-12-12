@@ -32,6 +32,9 @@ export interface SpectProjectionSet {
     studyDate?: string;
     manufacturer?: string;
     radionuclide?: string;
+    /** Name and centre (keV) of the first energy window, e.g. "123 Iodine", 159. */
+    energyWindowName?: string;
+    energyWindowKeV?: number;
     sourceFileName: string;
   };
 }
