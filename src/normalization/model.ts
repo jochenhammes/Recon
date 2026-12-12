@@ -136,3 +136,14 @@ export function sameGrid(g: TargetGrid, v: { nx: number; ny: number; nz: number;
   const close = (a: readonly number[], b: readonly number[]) => a.every((x, i) => Math.abs(x - b[i]) < 1e-3);
   return close(g.geometry.origin, v.geometry.origin) && close(g.geometry.spacing, v.geometry.spacing) && g.geometry.axes.every((a, i) => close(a, v.geometry.axes[i]));
 }
+
+/** Identifies a normalization (subject, standard space, kind): datasets in the standard space refer to it. */
+export function normKey(n: Pick<Normalization, "subjectId" | "templateName" | "kind">): string {
+  return `${n.subjectId}|${n.templateName}|${n.kind}`;
+}
+
+/** Adds a normalization to the list, replacing an older one with the same key (keeps the latest `max`). */
+export function withNormalization(list: Normalization[], n: Normalization, max = 6): Normalization[] {
+  const k = normKey(n);
+  return [...list.filter((x) => normKey(x) !== k), n].slice(-max);
+}

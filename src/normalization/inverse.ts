@@ -29,6 +29,16 @@ export interface InverseField {
   residualP99Mm: number;
 }
 
+/** An inverse field loaded from a file (SPM / CAT12 iy_*.nii): kept in the project, it cannot be recomputed. */
+export interface ImportedInverse {
+  id: string;
+  /** File name. */
+  name: string;
+  subjectId: string;
+  templateName: string;
+  inverse: InverseField;
+}
+
 export interface InverseOptions {
   /** Node spacing of the helper grid (mm). */
   spacingMm?: number;
@@ -50,8 +60,15 @@ const FAR = 1e6;
  * fields (identity) it is fitted to the field by least squares: y(x) ≈ B·x + c over valid voxels, A = [B c]⁻¹.
  */
 export function normalizationAffine(n: Normalization): Mat4 {
-  if (n.kind !== "imported") return n.affine;
-  const { nx, ny, nz, geometry } = n.grid;
+  return n.kind !== "imported" ? n.affine : invert4(fitAffine(n.grid, n.field));
+}
+
+/**
+ * Least-squares affine fit of a position field over its valid voxels: field(w) ≈ B·w (w = voxel world). Used for the
+ * affine part of imported y_ (subject ← template) and iy_ fields (template ← subject).
+ */
+export function fitAffine(grid: TargetGrid, field: Float32Array): Mat4 {
+  const { nx, ny, nz, geometry } = grid;
   const step = Math.max(1, Math.round(Math.cbrt((nx * ny * nz) / 40000)));
   // normal equations: X = [x y z 1], targets y components
   const XtX = new Float64Array(16), XtY = new Float64Array(12);
@@ -59,7 +76,7 @@ export function normalizationAffine(n: Normalization): Mat4 {
     for (let j = 0; j < ny; j += step)
       for (let i = 0; i < nx; i += step) {
         const o = 3 * ((k * ny + j) * nx + i);
-        const fx = n.field[o], fy = n.field[o + 1], fz = n.field[o + 2];
+        const fx = field[o], fy = field[o + 1], fz = field[o + 2];
         if (!(Math.abs(fx) < FAR && Math.abs(fy) < FAR && Math.abs(fz) < FAR)) continue;
         const w = voxelToWorld(geometry, i, j, k);
         const x = [w[0], w[1], w[2], 1];
@@ -71,8 +88,31 @@ export function normalizationAffine(n: Normalization): Mat4 {
         }
       }
   const coef = solve4(XtX, XtY); // 4×3: rows = x, y, z, 1
-  const B: Mat4 = [coef[0], coef[3], coef[6], coef[9], coef[1], coef[4], coef[7], coef[10], coef[2], coef[5], coef[8], coef[11], 0, 0, 0, 1];
-  return invert4(B);
+  return [coef[0], coef[3], coef[6], coef[9], coef[1], coef[4], coef[7], coef[10], coef[2], coef[5], coef[8], coef[11], 0, 0, 0, 1];
+}
+
+/**
+ * Inverse field from an SPM / CAT12 iy_*.nii (parsed: grid in subject space, values = template positions, LPS):
+ * stored like a computed inverse as the residual against its affine fit.
+ */
+export function inverseFromField(grid: TargetGrid, field: Float32Array): InverseField {
+  const A = fitAffine(grid, field);
+  const { nx, ny, nz, geometry } = grid;
+  const residual = new Float32Array(field.length).fill(NaN);
+  let invalid = 0;
+  for (let k = 0, o = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++, o += 3) {
+        if (!(Math.abs(field[o]) < FAR && Math.abs(field[o + 1]) < FAR && Math.abs(field[o + 2]) < FAR)) {
+          invalid++;
+          continue;
+        }
+        const a = applyMat4(A, voxelToWorld(geometry, i, j, k));
+        residual[o] = field[o] - a[0];
+        residual[o + 1] = field[o + 1] - a[1];
+        residual[o + 2] = field[o + 2] - a[2];
+      }
+  return { grid, residual, affine: A, unresolvedFraction: invalid / (nx * ny * nz), residualMedianMm: NaN, residualP99Mm: NaN };
 }
 
 /** Solves the 4×4 system M·X = R for three right-hand sides (Gaussian elimination with pivoting). */

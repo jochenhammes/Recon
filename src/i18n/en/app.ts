@@ -41,7 +41,7 @@ export const app: Record<string, string> = {
   "Coregistrierung fehlgeschlagen: {v}": "Coregistration failed: {v}",
   "Counts/Bq/ml": "Counts/Bq/ml",
   "Das Fadenkreuz liegt außerhalb dieses Datensatzes.": "The crosshair lies outside this dataset.",
-  "Das Feld zeigt nur zu {v} % in das Bild von „{displayName}“. Falsches Subjekt, ein inverses Feld (iy_*.nii statt y_*.nii) oder ein anders orientiertes Bild?": "Only {v} % of the field points into the image of “{displayName}”. Wrong subject, an inverse field (iy_*.nii instead of y_*.nii) or a differently oriented image?",
+  "Das Feld zeigt nur zu {v} % in das Bild von „{displayName}“. Falsches Subjekt, ein anders orientiertes Bild oder ein inverses Feld? Ein iy_*.nii wird in der Karte „3 · Zurück in den Patientenraum“ geladen.": "Only {v} % of the field points into the image of “{displayName}”. Wrong subject, a differently oriented image or an inverse field? An iy_*.nii is loaded in the card “3 · Back into the patient space”.",
   "Dateien werden gelesen": "Reading files",
   "Daten": "Data",
   "Daten laden": "Load data",

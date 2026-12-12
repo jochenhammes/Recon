@@ -24,9 +24,12 @@ import { runKineticsJob } from "./kinetics/runner";
 import type { FrameMotion } from "./kinetics/motion";
 import { meanOfFrames } from "./viewer/volumeLoader";
 import { NormalizationPanel, type NormMethod, type Regularization } from "./ui/NormalizationPanel";
-import { type Normalization, sameGrid, pullbackPositions, resampleField } from "./normalization/model";
-import { buildDeformationField, fieldCoverage, parseDeformationField } from "./normalization/yfield";
+import { type Normalization, normKey, sameGrid, pullbackPositions, resampleField, withNormalization } from "./normalization/model";
+import { buildDeformationField, buildInverseDeformationField, fieldCoverage, parseDeformationField } from "./normalization/yfield";
 import { DeformationFieldCard } from "./ui/DeformationFieldCard";
+import { PatientSpaceCard } from "./ui/PatientSpaceCard";
+import { type ImportedInverse, type InverseField, inverseFromField } from "./normalization/inverse";
+import { runInversePositions, runInvertNormalization } from "./normalization/inverseRunner";
 import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
@@ -200,7 +203,7 @@ const CT_PIPELINE_WARNING = () =>
 
 function spaceSuffix(e: Entry): string {
   const d = e.dataset.derivedFrom;
-  return d && !d.label ? " · MNI" : "";
+  return d && !d.label && d.space !== "nativ" ? " · MNI" : "";
 }
 function baseName(e: Entry): string {
   const d = e.dataset.derivedFrom;
@@ -327,13 +330,25 @@ function App() {
   /** Output grid of the normalization: the template grid, or MNI 2009c 1 mm. */
   const [normOutput, setNormOutput] = useState<"template" | "1mm">("template");
   const [normSubjectKindOverride, setNormSubjectKindOverride] = useState<TemplateKind | null>(null);
-  const [normalization, setNormalization] = useState<Normalization | null>(null);
+  const [normalizations, setNormalizations] = useState<Normalization[]>([]);
+  const setNormalization = (n: Normalization) => setNormalizations((prev) => withNormalization(prev, n));
   const [normRunning, setNormRunning] = useState(false);
   const [normProgress, setNormProgress] = useState<{ stage: string; detail: string; fraction: number } | null>(null);
   const [normError, setNormError] = useState<string | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferStatus, setTransferStatus] = useState<string | null>(null);
   const [fieldStatus, setFieldStatus] = useState<string | null>(null);
+  // ── back into the patient space (card 3 of the standard space) ──
+  const [importedInverses, setImportedInverses] = useState<ImportedInverse[]>([]);
+  const [psDeformationId, setPsDeformationId] = useState<string | null>(null);
+  const [psTargetId, setPsTargetId] = useState<string | null>(null);
+  const [psSelected, setPsSelected] = useState<string[] | null>(null);
+  const [psBusy, setPsBusy] = useState(false);
+  const [psStatus, setPsStatus] = useState<string | null>(null);
+  const [psError, setPsError] = useState<string | null>(null);
+  /** Computed inverses per normalization object (recomputed after a new normalization; not stored in the project). */
+  const inverseCache = useRef(new WeakMap<Normalization, InverseField>());
+  const [inverseQc, setInverseQc] = useState<Record<string, { unresolved: number; median: number; p99: number }>>({});
   const [fusionBusy, setFusionBusy] = useState(false);
   const [fusionStatus, setFusionStatus] = useState<string | null>(null);
   // ── Tumor burden (MTV) ──
@@ -773,7 +788,8 @@ function App() {
       focusView,
       cursor,
       unitMode,
-      normalization,
+      normalizations,
+      importedInverses,
       normSubjectId,
       normTemplateId,
       centiloidVois,
@@ -848,7 +864,8 @@ function App() {
       setFocusView(st.focusView ?? "axial");
       setCursor(st.cursor ?? null);
       setUnitMode(st.unitMode ?? "raw");
-      setNormalization(st.normalization ?? null);
+      setNormalizations(st.normalizations ?? (st.normalization ? [st.normalization] : []));
+      setImportedInverses(st.importedInverses ?? []);
       setNormSubjectId(st.normSubjectId ?? null);
       setNormTemplateId(st.normTemplateId ?? null);
       setCentiloidVois(st.centiloidVois ?? null);
@@ -1337,7 +1354,7 @@ function App() {
   const templateKind = templateOptions.find((o) => o.id === normTemplateChoice)?.kind;
   const sameContrast = templateKind === subjectKind;
   const normCost = sameContrast ? "ncc" : "nmi";
-  const normFor = normalization && normSubject && normalization.subjectId === normSubject.id ? normalization : null;
+  const normFor = (normSubject && normalizations.findLast((x) => x.subjectId === normSubject.id)) || null;
 
   /**
    * Affine (+ optional nonlinear) normalization of subject S to template T in a worker; progress goes to the
@@ -2763,7 +2780,7 @@ function App() {
         const tv = tpl.dataset.current;
         const std = (data: Float32Array, name: string, extra: Partial<LoadedDataset>): LoadedDataset => ({
           ...createDataset(tv.withData(data), { kind: "reconstruction" }, name),
-          derivedFrom: { name, source: { kind: "reconstruction" }, space: n.templateName, normalization: n.kind },
+          derivedFrom: { name, source: { kind: "reconstruction" }, space: n.templateName, normalization: n.kind, normalizationKey: normKey(n) },
           ...extra,
         });
         const created: Entry[] = [];
@@ -2809,7 +2826,7 @@ function App() {
     const data = new Float32Array(v.data.length);
     for (let i = 0; i < data.length; i++) data[i] = v.data[i] / refMean;
     const d = createDataset(v.withData(data), E.dataset.source, `${E.dataset.displayName} · SUVR`);
-    const derived: LoadedDataset = { ...d, derivedFrom: { name: tx("{displayName} (SUVR, Referenz: {refLabel})", { displayName: E.dataset.displayName, refLabel }), source: { kind: "reconstruction" }, space: E.dataset.derivedFrom?.space ?? "nativ", label: "SUVR" } };
+    const derived: LoadedDataset = { ...d, derivedFrom: { name: tx("{displayName} (SUVR, Referenz: {refLabel})", { displayName: E.dataset.displayName, refLabel }), source: { kind: "reconstruction" }, space: E.dataset.derivedFrom?.space ?? "nativ", label: "SUVR", ...(E.dataset.derivedFrom?.normalizationKey ? { normalizationKey: E.dataset.derivedFrom.normalizationKey } : {}) } };
     const id = `ds${nextEntryId++}`;
     setEntries((prev) => [...prev, { id, dataset: derived, display: { window: [0, 3], lut: "hot", opacity: 0.6, visible: true }, matrix: E.matrix }]);
     addOverlay(id);
@@ -2832,7 +2849,7 @@ function App() {
       ...d,
       kindLabel: opts.kind,
       ...(opts.unit ? { valueUnit: opts.unit } : {}),
-      ...(inStandard ? { derivedFrom: { name, source: { kind: "reconstruction" as const }, space: input.dataset.derivedFrom!.space } } : {}),
+      ...(inStandard ? { derivedFrom: { name, source: { kind: "reconstruction" as const }, space: input.dataset.derivedFrom!.space, ...(input.dataset.derivedFrom!.normalizationKey ? { normalizationKey: input.dataset.derivedFrom!.normalizationKey } : {}) } } : {}),
     };
     const auto = defaultDisplay(vol);
     const lut = opts.lut ?? (input.display.lut === "gray" || input.display.lut === "labels" ? "hot" : input.display.lut);
@@ -3058,7 +3075,7 @@ function App() {
       const made: { id: string; label: string }[] = [];
       for (const m of maps) {
         const d = createDataset(v.withData(m.data), { kind: "reconstruction" }, `${E.dataset.displayName} · ${m.label}`);
-        const derived: LoadedDataset = { ...d, derivedFrom: { name: `${E.dataset.displayName} (${m.label})`, source: { kind: "reconstruction" }, space: E.dataset.derivedFrom?.space ?? "nativ", label: m.label.split(" ")[0] } };
+        const derived: LoadedDataset = { ...d, derivedFrom: { name: `${E.dataset.displayName} (${m.label})`, source: { kind: "reconstruction" }, space: E.dataset.derivedFrom?.space ?? "nativ", label: m.label.split(" ")[0], ...(E.dataset.derivedFrom?.normalizationKey ? { normalizationKey: E.dataset.derivedFrom.normalizationKey } : {}) } };
         const id = `ds${nextEntryId++}`;
         setEntries((prev) => [...prev, { id, dataset: derived, display: { window: m.window, lut: "hot", opacity: 0.6, visible: m.visible !== false }, matrix: E.matrix }]);
         if (m.visible !== false) addOverlay(id);
@@ -3089,7 +3106,7 @@ function App() {
       if (coverage < 0.3) {
         setFieldStatus(null);
         setNormError(
-          tx("Das Feld zeigt nur zu {v} % in das Bild von „{displayName}“. Falsches Subjekt, ein inverses Feld (iy_*.nii statt y_*.nii) oder ein anders orientiertes Bild?", { v: Math.round(coverage * 100), displayName: S.dataset.displayName }),
+          tx("Das Feld zeigt nur zu {v} % in das Bild von „{displayName}“. Falsches Subjekt, ein anders orientiertes Bild oder ein inverses Feld? Ein iy_*.nii wird in der Karte „3 · Zurück in den Patientenraum“ geladen.", { v: Math.round(coverage * 100), displayName: S.dataset.displayName }),
         );
         return;
       }
@@ -3126,6 +3143,199 @@ function App() {
     a.download = withPatientId(`y_${(subject?.dataset.displayName ?? "subject").replace(/\.nii(\.gz)?$/i, "").replace(/[äöüÄÖÜß]/g, umlaut).replace(/[^A-Za-z0-9_.-]+/g, "_")}.nii`);
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  // ── Back into the patient space ──
+  type Deformation = { id: string; key: string; subjectId: string; templateName: string; label: string; n?: Normalization; inverse?: InverseField };
+  const kindText = (k: Normalization["kind"]) => (k === "affine" ? tx("affin") : k === "nonlinear" ? tx("affin + nichtlinear") : tx("importiertes y_-Feld"));
+  const psDeformations: Deformation[] = [
+    ...[...normalizations].reverse().map((n) => ({
+      id: `n:${normKey(n)}`,
+      key: normKey(n),
+      subjectId: n.subjectId,
+      templateName: n.templateName,
+      label: `${byId(n.subjectId) ? entryShort(byId(n.subjectId)!, 30) : "?"} · ${kindText(n.kind)} → ${n.templateName}`,
+      n,
+    })),
+    ...importedInverses.map((x) => ({ id: `iy:${x.id}`, key: `iy:${x.id}`, subjectId: x.subjectId, templateName: x.templateName, label: `${x.name} · ${byId(x.subjectId) ? entryShort(byId(x.subjectId)!, 30) : "?"}`, inverse: x.inverse })),
+  ];
+  /** Datasets in a standard space: transferred/derived ones, templates, catalogue atlases, and anything on a normalization's grid. */
+  const psSources = entries.filter((e) => entrySpace(e) !== undefined || normalizations.some((n) => sameGrid(n.grid, e.dataset.current)));
+  const psSelectedIds = (psSelected ?? (active && psSources.some((e) => e.id === active.id) && !active.dataset.template ? [active.id] : [])).filter((id) => psSources.some((e) => e.id === id));
+  const psDeformation =
+    psDeformations.find((d) => d.id === psDeformationId) ??
+    psDeformations.find((d) => psSelectedIds.some((id) => byId(id)?.dataset.derivedFrom?.normalizationKey === d.key)) ??
+    psDeformations.find((d) => normFor && d.key === normKey(normFor)) ??
+    psDeformations[0];
+  const psTargets = entries.filter((e) => entrySpace(e) === undefined && !normalizations.some((n) => sameGrid(n.grid, e.dataset.current)));
+  const psTarget = psTargets.find((e) => e.id === psTargetId) ?? psTargets.find((e) => e.id === psDeformation?.subjectId) ?? psTargets[0];
+  const psQc = psDeformation && inverseQc[psDeformation.id];
+
+  /** Inverse of a deformation: the loaded iy_ field, or the normalization inverted once (worker). */
+  async function inverseOf(d: Deformation): Promise<InverseField> {
+    if (d.inverse) return d.inverse;
+    const cached = inverseCache.current.get(d.n!);
+    if (cached) return cached;
+    setPsStatus(tx("Verformung wird invertiert …"));
+    const inv = await runInvertNormalization(d.n!, undefined, (f) => setPsStatus(tx("Verformung wird invertiert … {v} %", { v: Math.round(f * 100) })));
+    inverseCache.current.set(d.n!, inv);
+    setInverseQc((q) => ({ ...q, [d.id]: { unresolved: inv.unresolvedFraction, median: inv.residualMedianMm, p99: inv.residualP99Mm } }));
+    return inv;
+  }
+
+  /**
+   * Brings standard-space datasets back onto a patient-space grid through the inverse deformation and adds them as
+   * new datasets; the display switches to the patient space if it showed the standard space.
+   */
+  async function transferToPatientSpace(method: Interpolation) {
+    const d = psDeformation, target = psTarget;
+    if (!d || !target) return;
+    const subject = byId(d.subjectId);
+    setPsError(null);
+    if (!subject) {
+      setPsError(tx("Das Subjekt der Verformung ist nicht mehr geladen."));
+      return;
+    }
+    setPsBusy(true);
+    try {
+      const inv = await inverseOf(d);
+      // target voxel → target world → reference → subject native world
+      const T = multiply4(invert4(subject.matrix), target.matrix);
+      const tv = target.dataset.current;
+      const positions = await runInversePositions(inv, { nx: tv.nx, ny: tv.ny, nz: tv.nz, geometry: tv.geometry }, T, (f) => setPsStatus(tx("Positionen im Standardraum … {v} %", { v: Math.round(f * 100) })));
+      const created: Entry[] = [];
+      for (const [i, id] of psSelectedIds.entries()) {
+        const e = byId(id);
+        if (!e) continue;
+        const label = `${i + 1}/${psSelectedIds.length}: ${entryShort(e)}`;
+        setPsStatus(tx("{label} wird übertragen …", { label }));
+        // the standard-space dataset is sampled in its own world (= the template's world)
+        const w2v = worldToVoxelTransform(e.dataset.current.geometry);
+        const labels = !!e.dataset.atlas;
+        const m: Interpolation = labels ? "nearest" : method;
+        const pull = async (vol: Volume3D, progress?: (f: number) => void) => {
+          const data = await runResample(vol, w2v, positions, m, progress);
+          // no inverse there: empty (NaN) for values, background for labels
+          if (!labels) for (let v = 0; v < data.length; v++) if (Number.isNaN(positions[3 * v])) data[v] = NaN;
+          return data;
+        };
+        const data = await pull(e.dataset.current, (f) => setPsStatus(`${label} ${Math.round(f * 100)} %`));
+        let dynamic = e.dataset.dynamic;
+        if (dynamic) {
+          const frames: Float32Array[] = [];
+          for (const [k, f] of dynamic.frames.entries()) {
+            setPsStatus(tx("{label}: Frame {v}/{length}", { label, v: k + 1, length: dynamic.frames.length }));
+            frames.push(await pull(e.dataset.current.withData(f)));
+          }
+          dynamic = { ...dynamic, frames };
+        }
+        const srcName = e.dataset.derivedFrom && !e.dataset.derivedFrom.label ? e.dataset.derivedFrom.name : e.dataset.displayName;
+        const name = tx("{name} · Patient ({target})", { name: srcName, target: entryShort(target, 30) });
+        const ds = createDataset(tv.withData(data), unitSource(e.dataset), name);
+        const derived: LoadedDataset = {
+          ...ds,
+          ...(e.dataset.atlas ? { atlas: e.dataset.atlas } : {}),
+          ...(e.dataset.kindLabel ? { kindLabel: e.dataset.kindLabel } : {}),
+          ...(e.dataset.valueUnit ? { valueUnit: e.dataset.valueUnit } : {}),
+          ...(dynamic ? { dynamic } : {}),
+          derivedFrom: { name, source: unitSource(e.dataset), space: "nativ", sourceId: e.id, inverseOf: d.key, ...(e.dataset.derivedFrom?.label ? { label: e.dataset.derivedFrom.label } : {}) },
+        };
+        created.push({ id: `ds${nextEntryId++}`, dataset: derived, display: { ...e.display, opacity: e.display.opacity, visible: true }, matrix: target.matrix, tag: e.tag, labelFilter: e.labelFilter });
+      }
+      // a new transfer replaces older copies of the same datasets on the same grid
+      const replaced = new Set(
+        entries.filter((x) => x.dataset.derivedFrom?.inverseOf && psSelectedIds.includes(x.dataset.derivedFrom.sourceId ?? "") && sameGrid({ nx: tv.nx, ny: tv.ny, nz: tv.nz, geometry: tv.geometry }, x.dataset.current)).map((x) => x.id),
+      );
+      const switchSpace = !reference || entrySpace(reference) !== undefined;
+      const inv4 = invert4(target.matrix);
+      setEntries((prev) => {
+        const all = [...prev.filter((x) => !replaced.has(x.id)), ...created];
+        return switchSpace ? all.map((x) => ({ ...x, matrix: x.id === target.id ? IDENTITY_MAT4 : multiply4(inv4, x.matrix) })) : all;
+      });
+      if (switchSpace) setReferenceId(target.id);
+      const overlayEntry = created.find((c) => !c.dataset.atlas && !c.dataset.dynamic && !isAnatomical(unitSource(c.dataset))) ?? created.find((c) => !c.dataset.atlas) ?? created[0];
+      if (overlayEntry) {
+        setOverlayIds((prev) => (switchSpace ? [overlayEntry.id] : [...prev.filter((x) => !replaced.has(x)), overlayEntry.id]));
+        setEntries((prev) => prev.map((x) => (x.id === overlayEntry.id ? { ...x, display: overlayDisplay(x) } : x)));
+        setActiveId(overlayEntry.id);
+      }
+      if (switchSpace) setCursor(null);
+      setPsStatus(tx("{length} Datensatz/Datensätze im Patientenraum angelegt ({nx} × {ny} × {nz}).", { length: created.length, nx: tv.nx, ny: tv.ny, nz: tv.nz }));
+    } catch (e) {
+      setPsStatus(null);
+      setPsError(tx("Übertragung fehlgeschlagen: {v}", { v: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setPsBusy(false);
+    }
+  }
+
+  /** Loads an iy_*.nii (used directly) or a y_*.nii (becomes a normalization, inverted on use) for the subject. */
+  async function loadPatientSpaceField(file: File) {
+    const S = normSubject;
+    setPsError(null);
+    if (!S) {
+      setPsError(tx("Zuerst den Patientendatensatz laden, zu dem die Verformung gehört."));
+      return;
+    }
+    try {
+      let buffer = await file.arrayBuffer();
+      const head = new Uint8Array(buffer, 0, 2);
+      if (head[0] === 0x1f && head[1] === 0x8b) buffer = await decompressGzip(buffer);
+      const parsed = parseDeformationField(buffer);
+      const base = file.name.replace(/\.nii(\.gz)?$/i, "");
+      const coverage = fieldCoverage(parsed.field, S.dataset.current);
+      const isInverse = /^iy_/i.test(file.name) || (!/^y_/i.test(file.name) && coverage < 0.3);
+      if (!isInverse) {
+        if (coverage < 0.3) throw new Error(tx("Das Feld zeigt nur zu {v} % in das Bild von „{displayName}“.", { v: Math.round(coverage * 100), displayName: S.dataset.displayName }));
+        const tpl = templateEntries.find((e) => sameGrid(parsed.grid, e.dataset.current));
+        const n: Normalization = { subjectId: S.id, templateName: tpl?.dataset.template?.name ?? base, grid: parsed.grid, affine: IDENTITY_MAT4, field: parsed.field, kind: "imported" };
+        setNormalization(n);
+        setPsDeformationId(`n:${normKey(n)}`);
+        setPsStatus(tx("{name} übernommen; wird beim Übertragen invertiert.", { name: file.name }));
+        return;
+      }
+      // iy_: its grid is the subject image; it must overlap the subject's field of view
+      const sv = S.dataset.current;
+      const c = voxelToWorld(parsed.grid.geometry, (parsed.grid.nx - 1) / 2, (parsed.grid.ny - 1) / 2, (parsed.grid.nz - 1) / 2);
+      const cv = applyWorldToVoxel(worldToVoxelTransform(sv.geometry), c);
+      if (!(cv[0] >= 0 && cv[1] >= 0 && cv[2] >= 0 && cv[0] <= sv.nx - 1 && cv[1] <= sv.ny - 1 && cv[2] <= sv.nz - 1))
+        throw new Error(tx("Das Raster von {name} liegt nicht im Bild von „{displayName}“ – falsches Subjekt oder anders orientiertes Bild?", { name: file.name, displayName: S.dataset.displayName }));
+      const inverse = inverseFromField(parsed.grid, parsed.field);
+      const item: ImportedInverse = { id: `iy${Date.now().toString(36)}`, name: file.name, subjectId: S.id, templateName: normFor?.templateName ?? "MNI", inverse };
+      setImportedInverses((prev) => [...prev.filter((x) => !(x.name === item.name && x.subjectId === item.subjectId)), item]);
+      setPsDeformationId(`iy:${item.id}`);
+      setInverseQc((q) => ({ ...q, [`iy:${item.id}`]: { unresolved: parsed.invalidFraction, median: NaN, p99: NaN } }));
+      setPsStatus(tx("{name}: {nx} × {ny} × {nz}, {v} mm – Inversfeld für „{displayName}“.", { name: file.name, nx: parsed.grid.nx, ny: parsed.grid.ny, nz: parsed.grid.nz, v: parsed.grid.geometry.spacing.map((v) => v.toFixed(2)).join(" × "), displayName: S.dataset.displayName }));
+    } catch (e) {
+      setPsError(tx("Verformungsfeld nicht lesbar: {v}", { v: e instanceof Error ? e.message : String(e) }));
+    }
+  }
+
+  /** SPM-compatible iy_*.nii on the subject's grid. */
+  async function exportInverseField() {
+    const d = psDeformation;
+    const subject = d && byId(d.subjectId);
+    if (!d || !subject) return;
+    setPsBusy(true);
+    setPsError(null);
+    try {
+      const inv = await inverseOf(d);
+      const sv = subject.dataset.current;
+      const grid = { nx: sv.nx, ny: sv.ny, nz: sv.nz, geometry: sv.geometry };
+      const positions = await runInversePositions(inv, grid, IDENTITY_MAT4);
+      const bytes = buildInverseDeformationField(grid, positions, d.templateName);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = withPatientId(`iy_${subject.dataset.displayName.replace(/\.nii(\.gz)?$/i, "").replace(/[äöüÄÖÜß]/g, umlaut).replace(/[^A-Za-z0-9_.-]+/g, "_")}.nii`);
+      a.click();
+      URL.revokeObjectURL(url);
+      setPsStatus(tx("Inversfeld gespeichert ({nx} × {ny} × {nz}).", { nx: sv.nx, ny: sv.ny, nz: sv.nz }));
+    } catch (e) {
+      setPsError(tx("Speichern fehlgeschlagen: {v}", { v: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setPsBusy(false);
+    }
   }
 
   /**
@@ -3184,7 +3394,7 @@ function App() {
           ...(e.dataset.kindLabel ? { kindLabel: e.dataset.kindLabel } : {}),
           ...(e.dataset.valueUnit ? { valueUnit: e.dataset.valueUnit } : {}),
           ...(dynamic ? { dynamic } : {}),
-          derivedFrom: { name: e.dataset.displayName, source: unitSource(e.dataset), space: n.templateName, sourceId: e.id, normalization: n.kind, ...(ctEntries.some((c) => c.id === n.subjectId) ? { via: "CT" as const } : {}) },
+          derivedFrom: { name: e.dataset.displayName, source: unitSource(e.dataset), space: n.templateName, sourceId: e.id, normalization: n.kind, normalizationKey: normKey(n), ...(ctEntries.some((c) => c.id === n.subjectId) ? { via: "CT" as const } : {}) },
         };
         created.push({ id: `ds${nextEntryId++}`, dataset: derived, display: { ...e.display, opacity: 1, visible: true }, matrix: IDENTITY_MAT4, tag: e.tag, labelFilter: e.labelFilter });
       }
@@ -3484,6 +3694,20 @@ function App() {
           onActivate={switchActive}
           onMakeBase={makeReference}
           onRemove={removeEntry}
+          extraItems={(id) =>
+            psSources.some((e) => e.id === id)
+              ? [
+                  {
+                    label: tx("In den Patientenraum …"),
+                    action: () => {
+                      setPsSelected([id]);
+                      setPsDeformationId(null);
+                      setActiveTab("normalization");
+                    },
+                  },
+                ]
+              : []
+          }
         />
       )}
       {projectCard}
@@ -3946,6 +4170,30 @@ function App() {
         onImport={(f) => void importDeformationField(f)}
         onExport={exportDeformationField}
         status={fieldStatus}
+      />
+      <PatientSpaceCard
+        deformations={psDeformations.map((d) => ({ id: d.id, label: d.label }))}
+        deformationId={psDeformation?.id ?? null}
+        onDeformationChange={setPsDeformationId}
+        targets={psTargets.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        targetId={psTarget?.id ?? null}
+        onTargetChange={setPsTargetId}
+        sources={psSources.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        selected={psSelectedIds}
+        onSelectedChange={setPsSelected}
+        onTransfer={(m) => void transferToPatientSpace(m)}
+        onLoad={(f) => void loadPatientSpaceField(f)}
+        onExport={() => void exportInverseField()}
+        busy={psBusy}
+        status={psStatus}
+        quality={
+          psQc
+            ? tx("Ohne Umkehrabbildung: {v} %", { v: (100 * psQc.unresolved).toFixed(2) }) +
+              (Number.isFinite(psQc.median) ? tx("; Restfehler Median {v} mm, 99. Perzentil {v2} mm", { v: psQc.median.toFixed(3), v2: psQc.p99.toFixed(2) }) : "")
+            : null
+        }
+        qualityWarn={!!psQc && psQc.unresolved > 0.01}
+        error={psError}
       />
     </NormalizationPanel>
   );

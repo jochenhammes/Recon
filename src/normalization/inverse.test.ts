@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type Vec3, voxelToWorld, worldToVoxelTransform } from "../core/geometry";
 import { IDENTITY_MAT4, IDENTITY_PARAMS, type Mat4, applyMat4, invert4, matrixFromParams } from "../core/transform";
 import { resampleAtPoints, type TargetGrid } from "../resample/resample";
-import { inversePositions, invertNormalization, normalizationAffine } from "./inverse";
+import { inverseFromField, inversePositions, invertNormalization, normalizationAffine } from "./inverse";
+import { buildInverseDeformationField, parseDeformationField } from "./yfield";
 import { type Normalization, fieldFromAffine } from "./model";
 
 // small "template": 2 mm, LPS-like orientation as the MNI templates
@@ -111,5 +112,34 @@ describe("inverse normalization", () => {
           worst = Math.max(worst, Math.abs(back[o] - blob(voxelToWorld(target.geometry, i, j, k))));
         }
     expect(worst).toBeLessThan(0.02);
+  });
+
+  it("writes the inverse as iy_*.nii and reads it back as an inverse field", () => {
+    const n: Normalization = { subjectId: "s", templateName: "T", grid, affine, field: warpedField(8), kind: "nonlinear" };
+    const inv = invertNormalization(n);
+    const pos = inversePositions(inv, target, IDENTITY_MAT4);
+    const bytes = buildInverseDeformationField(target, pos, "T");
+    const parsed = parseDeformationField(bytes.buffer);
+    expect([parsed.grid.nx, parsed.grid.ny, parsed.grid.nz]).toEqual([target.nx, target.ny, target.nz]);
+    const fromFile = inverseFromField(parsed.grid, parsed.field);
+    // the file's own grid evaluated through the imported inverse gives back the stored positions
+    const again = inversePositions(fromFile, target, IDENTITY_MAT4);
+    let maxErr = 0, nan = 0;
+    for (let i = 0; i < pos.length; i++) {
+      if (Number.isNaN(pos[i])) {
+        if (Number.isNaN(again[i])) nan++;
+        continue;
+      }
+      maxErr = Math.max(maxErr, Math.abs(again[i] - pos[i]));
+    }
+    expect(maxErr).toBeLessThan(1e-3);
+    expect(nan).toBe(pos.filter((x) => Number.isNaN(x)).length);
+    // and a coarser target still agrees with the computed inverse
+    const coarse: TargetGrid = { nx: 20, ny: 22, nz: 18, geometry: { ...target.geometry, origin: [-29.25, -32.25, -26.25], spacing: [3, 3, 3] } };
+    const a = inversePositions(inv, coarse, IDENTITY_MAT4), b = inversePositions(fromFile, coarse, IDENTITY_MAT4);
+    const d: number[] = [];
+    for (let i = 0; i < a.length; i += 3) if (!Number.isNaN(a[i]) && !Number.isNaN(b[i])) d.push(Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]));
+    d.sort((x, y) => x - y);
+    expect(d[Math.floor(d.length * 0.99)]).toBeLessThan(0.05);
   });
 });

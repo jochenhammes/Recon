@@ -73,7 +73,20 @@ export function fieldCoverage(field: Float32Array, subject: Volume3D): number {
 
 /** SPM-compatible y_*.nii of a normalization (5D float32, RAS, template grid as header geometry). */
 export function buildDeformationField(n: Normalization): Uint8Array<ArrayBuffer> {
-  const { nx, ny, nz, geometry } = n.grid;
+  return buildPositionField(n.grid, n.field, t("Deformation (Recon Studio, {kind}) -> {templateName}", { kind: n.kind, templateName: n.templateName }));
+}
+
+/**
+ * SPM-compatible iy_*.nii: for every voxel of a patient-space grid the template position (mm, RAS); voxels without
+ * an inverse (NaN) stay NaN as in SPM.
+ */
+export function buildInverseDeformationField(grid: TargetGrid, positions: Float32Array, templateName: string): Uint8Array<ArrayBuffer> {
+  return buildPositionField(grid, positions, `Inverse deformation (Recon Studio) -> ${templateName}`);
+}
+
+/** 5D float32 position field (dim [nx, ny, nz, 1, 3], RAS planes) with the grid as header geometry. */
+function buildPositionField(grid: TargetGrid, field: Float32Array, description: string): Uint8Array<ArrayBuffer> {
+  const { nx, ny, nz, geometry } = grid;
   const nvox = nx * ny * nz;
   const HEADER = 348, OFFSET = 352;
   const out = new Uint8Array(new ArrayBuffer(OFFSET + nvox * 3 * 4));
@@ -89,7 +102,7 @@ export function buildDeformationField(n: Normalization): Uint8Array<ArrayBuffer>
   dv.setFloat32(112, 1, true);
   dv.setFloat32(116, 0, true);
   dv.setUint8(123, 2 | 8); // xyzt_units: mm, s
-  writeAscii(dv, 148, 80, t("Deformation (Recon Studio, {kind}) -> {templateName}", { kind: n.kind, templateName: n.templateName }));
+  writeAscii(dv, 148, 80, description);
   const srow = niftiSformFromGeometry(geometry);
   for (let i = 0; i < 12; i++) dv.setFloat32(280 + 4 * i, srow[i], true);
   dv.setInt16(254, 2, true); // sform_code: aligned
@@ -106,8 +119,8 @@ export function buildDeformationField(n: Normalization): Uint8Array<ArrayBuffer>
   writeAscii(dv, 344, 4, "n+1");
   const data = new Float32Array(out.buffer, OFFSET, nvox * 3);
   for (let v = 0; v < nvox; v++) {
-    const x = n.field[3 * v], y = n.field[3 * v + 1], z = n.field[3 * v + 2];
-    const bad = Math.abs(x) >= OUTSIDE;
+    const x = field[3 * v], y = field[3 * v + 1], z = field[3 * v + 2];
+    const bad = !(Math.abs(x) < OUTSIDE && Math.abs(y) < OUTSIDE && Math.abs(z) < OUTSIDE);
     data[v] = bad ? NaN : -x;
     data[nvox + v] = bad ? NaN : -y;
     data[2 * nvox + v] = bad ? NaN : z;
