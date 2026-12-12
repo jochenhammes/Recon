@@ -2597,14 +2597,19 @@ function App() {
     // Atlas finer than the dataset (e.g. 1 mm atlas, 2 mm PET): majority of s³ samples per voxel, else nearest neighbour.
     const s = Math.min(3, Math.round(Math.min(...v.geometry.spacing) / Math.max(...a.geometry.spacing)));
     const offsets = s >= 2 ? subVoxelOffsets(s) : [[0, 0, 0] as [number, number, number]];
-    const samples = offsets.map(([dx, dy, dz]) => {
-      const pts = new Float32Array(v.nx * v.ny * v.nz * 3);
-      for (let k = 0, o = 0; k < v.nz; k++)
-        for (let j = 0; j < v.ny; j++)
+    // Slice by slice: one point array for the whole grid would need 12 bytes per voxel (fails for whole-body CTs).
+    const slab = v.nx * v.ny;
+    const out = new Float32Array(slab * v.nz);
+    const pts = new Float32Array(slab * 3);
+    for (let k = 0; k < v.nz; k++) {
+      const samples = offsets.map(([dx, dy, dz]) => {
+        for (let j = 0, o = 0; j < v.ny; j++)
           for (let i = 0; i < v.nx; i++, o += 3) pts.set(applyMat4(target.matrix, voxelToWorld(v.geometry, i + dx, j + dy, k + dz)), o);
-      return resampleAtPoints(a, w2v, pts, "nearest");
-    });
-    return samples.length === 1 ? samples[0] : majorityLabels(samples);
+        return resampleAtPoints(a, w2v, pts, "nearest");
+      });
+      out.set(samples.length === 1 ? samples[0] : majorityLabels(samples), k * slab);
+    }
+    return out;
   }
 
   /** Grey-matter probability (MNI 2009c GM map, if loaded) on the grid of a dataset; undefined if not loaded. */

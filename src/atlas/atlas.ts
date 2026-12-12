@@ -98,33 +98,44 @@ export interface RegionStat {
 
 /** Statistics of `values` in every atlas region (`labels` on the same grid). Regions without voxels are omitted. */
 export function regionStats(values: Float32Array, labels: Float32Array, atlas: AtlasInfo, voxelMl: number): RegionStat[] {
-  const groups = new Map<number, number[]>();
+  // Two passes with typed buffers: per-voxel JS arrays run out of memory on large grids (whole-body CT).
+  const keys = [...atlas.labels.keys()].filter((k) => k > 0 && Number.isInteger(k));
+  const maxKey = keys.length ? Math.max(...keys) : 0;
+  const dense = maxKey <= 1 << 20;
+  const table = dense ? new Int32Array(maxKey + 1).fill(-1) : undefined;
+  const map = new Map<number, number>();
+  keys.forEach((k, s) => (table ? (table[k] = s) : map.set(k, s)));
+  const slotOf = (l: number) => (table ? (l > 0 && l <= maxKey ? table[l] : -1) : (map.get(l) ?? -1));
+  const counts = new Float64Array(keys.length);
   for (let i = 0; i < labels.length; i++) {
-    const l = Math.round(labels[i]);
-    if (l <= 0 || !atlas.labels.has(l)) continue;
+    const s = slotOf(Math.round(labels[i]));
+    if (s >= 0 && Number.isFinite(values[i])) counts[s]++;
+  }
+  const bufs = keys.map((_, s) => new Float32Array(counts[s]));
+  const fill = new Float64Array(keys.length);
+  const sum = new Float64Array(keys.length), sq = new Float64Array(keys.length);
+  const mins = new Float64Array(keys.length).fill(Infinity), maxs = new Float64Array(keys.length).fill(-Infinity);
+  for (let i = 0; i < labels.length; i++) {
+    const s = slotOf(Math.round(labels[i]));
+    if (s < 0) continue;
     const v = values[i];
     if (!Number.isFinite(v)) continue;
-    let g = groups.get(l);
-    if (!g) groups.set(l, (g = []));
-    g.push(v);
+    bufs[s][fill[s]++] = v;
+    sum[s] += v;
+    sq[s] += v * v;
+    if (v < mins[s]) mins[s] = v;
+    if (v > maxs[s]) maxs[s] = v;
   }
   const out: RegionStat[] = [];
   for (const [index, name] of atlas.labels) {
-    const g = groups.get(index);
-    if (!g?.length) continue;
-    const a = Float64Array.from(g);
-    let s = 0, ss = 0, min = Infinity, max = -Infinity;
-    for (const v of a) {
-      s += v;
-      ss += v * v;
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-    const n = a.length;
-    const mean = s / n;
+    const s = slotOf(index);
+    const n = s >= 0 ? counts[s] : 0;
+    if (!n) continue;
+    const a = bufs[s];
+    const mean = sum[s] / n;
     const median = n % 2 ? quickselect(a, (n - 1) / 2) : 0.5 * (quickselect(a, n / 2 - 1) + quickselect(a, n / 2));
-    const variance = n > 1 ? Math.max(0, (ss - (s * s) / n) / (n - 1)) : 0;
-    out.push({ index, name, voxels: n, volumeMl: n * voxelMl, mean, median, sd: Math.sqrt(variance), variance, min, max });
+    const variance = n > 1 ? Math.max(0, (sq[s] - (sum[s] * sum[s]) / n) / (n - 1)) : 0;
+    out.push({ index, name, voxels: n, volumeMl: n * voxelMl, mean, median, sd: Math.sqrt(variance), variance, min: mins[s], max: maxs[s] });
   }
   return out;
 }
