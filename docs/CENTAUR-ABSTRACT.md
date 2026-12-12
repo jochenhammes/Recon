@@ -30,6 +30,6 @@ were bit-identical; starts misplaced by 15 mm and 8° changed SUVRs by ≤ 0.3 %
 (MRI route, incl. segmentation) and ~20 s (PET-only).
 
 **Conclusion:** CenTauR quantification is reproducible in a browser application without installation. Without MRI,
-affine registration to a tracer-specific template with a Level-B link preserves the clinical classification in
-≥ 97 % of cases, at about twice the measurement spread of the MRI route; values near cut-points should be read with
+affine registration to a tracer-specific template with a Level-B link preserves the positivity decision in
+≥ 97 % of cases (biological stage 94–95 %, tau group 88–93 %), at about twice the measurement spread of the MRI route; values near cut-points should be read with
 caution. A CT-based route for PET/CT is implemented and awaits validation with paired tau PET/CT and MRI data.
