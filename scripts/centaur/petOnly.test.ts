@@ -12,7 +12,8 @@
  *   - kind "affine": affine only (NMI coarse search, then <cost> in the brain mask); "warp": + DCT warp on PET
  *     intensity against the template; "warpa": + DCT warp with the adaptive component (neg + a·(pos − neg));
  *   - template "neg", "all", or "pick" (affine to neg and to pos, the one with the better final cost is kept);
- *   - cost "ncc" or "nmi".
+ *   - cost "ncc" or "nmi";
+ *   - "app": the app's function `centaurPetRoute` with the fold's "all" template (must match affine-all-nmi).
  * First run (12.12.2026, MK-6240): NCC against the negative template biases positives strongly (tau pattern pulls
  * the registration); NMI against the mean of all subjects recovers them – hence the default variants.
  * Level B: out-of-fold PET-only SUVR → SUVRStd, leave-one-out linear link, then CTR against the standard CTR.
@@ -26,6 +27,7 @@ import { describe, expect, it } from "vitest";
 import { affineToTemplate } from "../../src/centiloid/pipeline";
 import { STANDARD_EQUATIONS, type Tracer, ctrFromSuvr } from "../../src/centaur/centaur";
 import { centaurMrRoute } from "../../src/centaur/mrRoute";
+import { centaurPetRoute } from "../../src/centaur/petRoute";
 import { parenchymaMask } from "../../src/centaur/pipeline";
 import { type CentaurRois, ROI_NAMES, type RoiName, loadRois, roiMeans } from "../../src/centaur/rois";
 import { blandAltman, iccAgreement, levelA, linearFit, parseCsv } from "../../src/centaur/validation";
@@ -179,6 +181,14 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
           return affs.get(key)!;
         };
         for (const v of pending) {
+          if (v === "app") {
+            const t0 = performance.now();
+            const out = centaurPetRoute({ pet, petTemplate: tpls.all, brainMask: brain, rois, tracer: TRACER });
+            const sec = (performance.now() - t0) / 1000;
+            for (const r of out.result.rois) rows.push([v, id, k, r.roi, r.suvr.toFixed(5), Number(s[`${CSV_ROI[r.roi]}_SUVR`]).toFixed(5), sec.toFixed(1)].join(","));
+            log(`app ${id}: Meta SUVR ${out.result.rois.find((r) => r.roi === "MetaTemporal")!.suvr.toFixed(3)} vs ${Number(s.MetaTemporal_SUVR).toFixed(3)} (${sec.toFixed(0)} s)`);
+            continue;
+          }
           const [kind, tplName, cost] = v.split("-") as [string, string, "ncc" | "nmi"];
           const aff = affine(tplName, cost);
           const tAff = aff.sec;
@@ -206,7 +216,7 @@ describe.skipIf(!existsSync(CSV) || !existsSync(`${DATA}/ROIs`))(`CenTauR PET-on
     // Summary: raw PET-only CTR against the standard (Level A check) and Level B (leave-one-out linear link).
     const parsed = rows.slice(1).map((l) => l.split(","));
     const summary: string[] = ["variant,roi,n,raw_slope,raw_intercept,raw_r2,raw_levelA,raw_bias,suvr_r2,levelB_slope,levelB_intercept,levelB_r2,levelB_bias,levelB_sd,icc"];
-    for (const v of VARIANTS.flatMap((x) => [x, `${x}:gm`]))
+    for (const v of VARIANTS.flatMap((x) => (x === "app" ? [x] : [x, `${x}:gm`])))
       for (const roi of ROI_NAMES) {
         const sel = parsed.filter((p) => p[0] === v && p[3] === roi);
         if (sel.length < 5) continue;

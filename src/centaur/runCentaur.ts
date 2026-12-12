@@ -6,8 +6,8 @@ export interface CentaurRun {
   cancel: () => void;
 }
 
-/** The CenTauR MR route (src/centaur/mrRoute.ts) in a worker; the inputs are copied. */
-export function runCentaurMr(job: CentaurJob, onStage?: (stage: string) => void): CentaurRun {
+/** A CenTauR route (MR: src/centaur/mrRoute.ts, PET-only: src/centaur/petRoute.ts) in a worker; the inputs are copied. */
+export function runCentaur(job: CentaurJob, onStage?: (stage: string) => void): CentaurRun {
   const worker = withLang(new Worker(new URL("../workers/centaur.worker.ts", import.meta.url), { type: "module" }));
   let reject: (e: Error) => void = () => {};
   const promise = new Promise<CentaurWorkerResult>((res, rej) => {

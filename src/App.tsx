@@ -36,7 +36,9 @@ import { CentiloidPanel, type CentiloidOutcome } from "./ui/CentiloidPanel";
 import { CentaurPanel, type CentaurOutcome } from "./ui/CentaurPanel";
 import { MR_VALIDATION, TRACER_LABELS, TRACER_WINDOWS, type Tracer, tracerFromName } from "./centaur/centaur";
 import { type CentaurRois, ROI_LABELS, loadRois } from "./centaur/rois";
-import { runCentaurMr } from "./centaur/runCentaur";
+import { runCentaur as startCentaur } from "./centaur/runCentaur";
+import type { CentaurWorkerResult } from "./workers/centaur.worker";
+import { type CentaurPetTemplate, centaurPetTemplate } from "./centaur/petRoute";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
 import { brainLabelMap } from "./brain/brainSeg";
@@ -122,7 +124,7 @@ import type { SuvResult } from "./analysis/suv";
 import { type UnitMode, fmtFixed, formatInput, formatValue, parseInput } from "./components/format";
 import { type LoadedDataset, type VolumeSource, createDataset } from "./dataset/types";
 import { type EditOp, type VoiAction, changesGrid, countAffected, describeEdit } from "./edit/operations";
-import { type LoadedVolume, decompressGzip, loadVolumeFromFiles } from "./viewer/volumeLoader";
+import { type LoadedVolume, decompressGzip, loadVolumeFromFiles, readNiftiAll } from "./viewer/volumeLoader";
 import { UploadPanel } from "./components/UploadPanel";
 import { VolumeUploadPanel } from "./components/VolumeUploadPanel";
 import { WelcomeDrop } from "./components/WelcomeDrop";
@@ -490,6 +492,8 @@ function App() {
   const [centaurStatus, setCentaurStatus] = useState<string | null>(null);
   const [centaurError, setCentaurError] = useState<string | null>(null);
   const [centaurOutcome, setCentaurOutcome] = useState<CentaurOutcome | null>(null);
+  /** Mean tau-PET template for the PET-only route (user-loaded: GAAIN-derived, not shipped). */
+  const [centaurPetTpl, setCentaurPetTpl] = useState<(CentaurPetTemplate & { fileName: string }) | null>(null);
   const centaurRun = useRef<{ cancel: () => void } | null>(null);
   const centaurCancelled = useRef(false);
   /** Last segmentation for CenTauR (per T1 volume), so a second tracer or PET needs no new segmentation. */
@@ -2556,6 +2560,18 @@ function App() {
   }
 
   /** Tracer named in the PET's DICOM header (radiopharmaceutical), if recognisable. */
+  async function loadCentaurPetTemplate(file: File) {
+    setCentaurError(null);
+    try {
+      let buffer = await file.arrayBuffer();
+      const head = new Uint8Array(buffer, 0, 2);
+      if (head[0] === 0x1f && head[1] === 0x8b) buffer = await decompressGzip(buffer);
+      setCentaurPetTpl({ ...centaurPetTemplate(readNiftiAll(buffer), file.name), fileName: file.name });
+    } catch (e) {
+      setCentaurError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   function centaurTracerOf(petId: string): Tracer | null {
     const e = byId(petId);
     const src = e ? unitSource(e.dataset) : undefined;
@@ -2573,10 +2589,11 @@ function App() {
    * the T1 (reused from cortical thickness or an earlier run), then registration, tissue-driven warp and the ROI means
    * in the subject's space in a worker. The PET's registration to the T1 is kept in the app.
    */
-  async function runCentaur(petId: string, t1Id: string, tracer: Tracer) {
+  async function runCentaur(petId: string, t1Id: string | null, tracer: Tracer, route: "mr" | "pet") {
     const pet = byId(petId);
-    const t1 = byId(t1Id);
-    if (!pet || !t1 || !centaurRois || centaurRunning) return;
+    const t1 = t1Id ? byId(t1Id) : undefined;
+    if (!pet || !centaurRois || centaurRunning) return;
+    if (route === "mr" ? !t1 : !centaurPetTpl) return;
     centaurCancelled.current = false;
     setCentaurRunning(true);
     setCentaurError(null);
@@ -2587,26 +2604,35 @@ function App() {
       if (centaurCancelled.current) throw new DOMException("cancelled", "AbortError");
     };
     try {
-      const vol = t1.dataset.current;
-      let seg = centaurSeg.current?.vol === vol ? centaurSeg.current.seg : thicknessCache.current?.vol === vol ? thicknessCache.current.seg : undefined;
-      if (!seg) {
-        const step = tx("1/2 Gehirnsegmentierung");
-        setCentaurStatus(step);
-        const run = runBrainSegmentation(vol, "auto", (p) => setCentaurStatus(`${step} – ${p.stage}${p.total ? ` ${Math.round((100 * p.done) / p.total)} %` : ""}`));
+      let out: CentaurWorkerResult;
+      if (route === "pet") {
+        const run = startCentaur({ route: "pet", pet: pet.dataset.current, petTemplate: centaurPetTpl!.volume, rois: centaurRois, tracer }, (s) => setCentaurStatus(`${s} …`));
         centaurRun.current = run;
-        seg = await run.promise;
-        centaurSeg.current = { vol, seg };
+        out = await run.promise;
+        checkCancel();
+        if (centaurPetTpl!.tracer && centaurPetTpl!.tracer !== tracer) warnings.push(tx("Die Vorlage ist für {a}, gewählt ist {b}.", { a: TRACER_LABELS[centaurPetTpl!.tracer], b: TRACER_LABELS[tracer] }));
+      } else {
+        const vol = t1!.dataset.current;
+        let seg = centaurSeg.current?.vol === vol ? centaurSeg.current.seg : thicknessCache.current?.vol === vol ? thicknessCache.current.seg : undefined;
+        if (!seg) {
+          const step = tx("1/2 Gehirnsegmentierung");
+          setCentaurStatus(step);
+          const run = runBrainSegmentation(vol, "auto", (p) => setCentaurStatus(`${step} – ${p.stage}${p.total ? ` ${Math.round((100 * p.done) / p.total)} %` : ""}`));
+          centaurRun.current = run;
+          seg = await run.promise;
+          centaurSeg.current = { vol, seg };
+        }
+        checkCancel();
+        if (seg.note) warnings.push(seg.note);
+        const run = startCentaur({ route: "mr", pet: pet.dataset.current, t1: vol, labels: seg.labels, labelGrid: seg.grid, rois: centaurRois, tracer }, (s) => setCentaurStatus(`2/2 ${s} …`));
+        centaurRun.current = run;
+        out = await run.promise;
+        checkCancel();
+        if ("petToSubject" in out) updateEntry(pet.id, { matrix: multiply4(t1!.matrix, out.petToSubject) });
       }
-      checkCancel();
-      if (seg.note) warnings.push(seg.note);
-      const run = runCentaurMr({ pet: pet.dataset.current, t1: vol, labels: seg.labels, labelGrid: seg.grid, rois: centaurRois, tracer }, (s) => setCentaurStatus(`2/2 ${s} …`));
-      centaurRun.current = run;
-      const out = await run.promise;
-      checkCancel();
-      updateEntry(pet.id, { matrix: multiply4(t1.matrix, out.petToSubject) });
 
       const v = MR_VALIDATION[tracer];
-      if (v.status === "unvalidated") warnings.push(tx(v.note));
+      if (route === "mr" && v.status === "unvalidated") warnings.push(tx(v.note));
       const n = out.normalization;
       if (n.warp && n.warp.foldedFraction > 0.001) warnings.push(tx("Verformung faltet sich in {v} % der Hirnvoxel.", { v: (100 * n.warp.foldedFraction).toFixed(2) }));
       const ref = out.means.find((m) => m.name === "Reference");
@@ -4561,7 +4587,9 @@ function App() {
         guessTracer={centaurTracerOf}
         running={centaurRunning}
         status={centaurStatus}
-        onRun={(p, t, tr) => void runCentaur(p, t, tr)}
+        onRun={(p, t, tr, route) => void runCentaur(p, t, tr, route)}
+        petTemplate={centaurPetTpl ? { label: `${centaurPetTpl.fileName} – ${centaurPetTpl.note}`, tracer: centaurPetTpl.tracer } : null}
+        onLoadPetTemplate={(f) => void loadCentaurPetTemplate(f)}
         onCancel={() => {
           centaurCancelled.current = true;
           centaurRun.current?.cancel();

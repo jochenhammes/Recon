@@ -5,8 +5,14 @@ import { InfoText } from "./Info";
 import type { Option } from "./NormalizationPanel";
 import { CUT_POINTS, MR_VALIDATION, TRACERS, TRACER_LABELS, TRACER_WINDOWS, type CentaurResult, type Tracer } from "../centaur/centaur";
 import { ROI_LABELS, type RoiMean } from "../centaur/rois";
+import { petCalibration } from "../centaur/calibrations";
 
 import { t, tk } from "../i18n";
+
+/** Validation of the PET-only route per tracer (CENTAUR-PLAN Phase 2, 5-fold cross-validation on the GAAIN data). */
+const PET_NOTES: Partial<Record<Tracer, string>> = {
+  MK6240: tk("Level B (GAAIN-Referenzdaten, n = 50, kreuzvalidiert): R² 0,93–0,98 zur Standardmethode, Streuung im Meta-Temporal-ROI etwa ± 7,5 CTR (1 SD)."),
+};
 
 const TAU_GROUP = { low: tk("niedrig"), medium: tk("mittel"), high: tk("hoch") };
 
@@ -29,11 +35,19 @@ export interface CentaurPanelProps {
   guessTracer: (petId: string) => Tracer | null;
   running: boolean;
   status: string | null;
-  onRun: (petId: string, t1Id: string, tracer: Tracer) => void;
+  onRun: (petId: string, t1Id: string | null, tracer: Tracer, route: CentaurRoute) => void;
+  /** Loaded tau-PET template of the PET-only route (label for display, tracer it names). */
+  petTemplate: { label: string; tracer: Tracer | null } | null;
+  onLoadPetTemplate: (file: File) => void;
   onCancel: () => void;
   outcome: CentaurOutcome | null;
   error: string | null;
 }
+
+export type CentaurRoute = "mr" | "pet";
+
+/** Tracers with a Level-B calibration of the PET-only route (GAAIN reference data). */
+const PET_TRACERS = TRACERS.filter((x) => !!petCalibration(x));
 
 const fmt = (v: number, d = 2) => (Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 
@@ -47,17 +61,23 @@ const STAGE_LABELS: Record<string, string> = {
 /** CenTauR (CTR) quantification of tau PET: MR route, validated on the GAAIN reference data. */
 export function CentaurPanel(props: CentaurPanelProps) {
   const fileInput = useRef<HTMLInputElement>(null);
-  const released = TRACERS.filter((x) => MR_VALIDATION[x].released);
+  const tplInput = useRef<HTMLInputElement>(null);
+  const [routeChoice, setRoute] = useState<CentaurRoute | null>(null);
+  // Without a T1 the PET-only route is the default.
+  const route: CentaurRoute = routeChoice ?? (props.t1s.length ? "mr" : "pet");
+  const released = route === "pet" ? PET_TRACERS : TRACERS.filter((x) => MR_VALIDATION[x].released);
   const [petId, setPetId] = useState<string | null>(null);
   const [t1Id, setT1Id] = useState<string | null>(null);
   const [tracerChoice, setTracer] = useState<Tracer | null>(null);
   const pet = props.pets.find((p) => p.id === petId) ?? props.pets.find((p) => p.id === props.defaultPetId) ?? props.pets[0] ?? null;
   const t1 = props.t1s.find((p) => p.id === t1Id) ?? props.t1s.find((p) => p.id === props.defaultT1Id) ?? props.t1s[0] ?? null;
   const guessed = pet ? props.guessTracer(pet.id) : null;
-  const tracer: Tracer = tracerChoice ?? (guessed && released.includes(guessed) ? guessed : "FTP");
+  const tplTracer = route === "pet" ? props.petTemplate?.tracer : null;
+  const fallback = tplTracer && released.includes(tplTracer) ? tplTracer : released[0] ?? "FTP";
+  const tracer: Tracer = tracerChoice && released.includes(tracerChoice) ? tracerChoice : guessed && released.includes(guessed) ? guessed : fallback;
   const v = MR_VALIDATION[tracer];
   const win = TRACER_WINDOWS[tracer];
-  const canRun = !!props.roisLoaded && !!pet && !!t1 && !props.running;
+  const canRun = !!props.roisLoaded && !!pet && (route === "mr" ? !!t1 : !!props.petTemplate) && !props.running;
   const o = props.outcome;
   const meta = o?.result.rois.find((r) => r.roi === "MetaTemporal");
 
@@ -105,17 +125,30 @@ export function CentaurPanel(props: CentaurPanelProps) {
       )}
 
       <label className="field">
+        {t("Weg")}
+        <select value={route} disabled={props.running} onChange={(e) => setRoute(e.target.value as CentaurRoute)}>
+          <option value="mr">{t("MRT (Standardmethode)")}</option>
+          <option value="pet">{t("PET-only (ohne MRT, Level B)")}</option>
+        </select>
+      </label>
+      <label className="field">
         {t("Tracer")}
         <select value={tracer} disabled={props.running} onChange={(e) => setTracer(e.target.value as Tracer)}>
           {released.map((x) => (
             <option key={x} value={x}>
               {TRACER_LABELS[x]}
-              {MR_VALIDATION[x].status === "unvalidated" ? ` (${t("nicht validiert")})` : ` (Level ${MR_VALIDATION[x].status})`}
+              {route === "pet" ? " (Level B)" : MR_VALIDATION[x].status === "unvalidated" ? ` (${t("nicht validiert")})` : ` (Level ${MR_VALIDATION[x].status})`}
             </option>
           ))}
         </select>
       </label>
-      {v.status === "unvalidated" ? <div className="warning-banner">{t(v.note)}</div> : <p className="tool-hint">{t(v.note)}</p>}
+      {route === "pet" ? (
+        <p className="tool-hint">{t(PET_NOTES[tracer] ?? "")}</p>
+      ) : v.status === "unvalidated" ? (
+        <div className="warning-banner">{t(v.note)}</div>
+      ) : (
+        <p className="tool-hint">{t(v.note)}</p>
+      )}
       {win && <p className="tool-hint">{t("Standard-Aufnahmefenster: {a}–{b} min p. i.", { a: win[0], b: win[1] })}</p>}
 
       <label className="field">
@@ -128,6 +161,8 @@ export function CentaurPanel(props: CentaurPanelProps) {
           ))}
         </select>
       </label>
+      {route === "mr" ? (
+        <>
       <label className="field">
         {t("T1-MRT")}
         <select value={t1?.id ?? ""} disabled={props.running} onChange={(e) => setT1Id(e.target.value)}>
@@ -143,9 +178,49 @@ export function CentaurPanel(props: CentaurPanelProps) {
           "PET → T1 rigide, Gehirnsegmentierung (FastSurferVINN), Verformung in den MNI-Raum über die Gewebesegmentierung, ROIs zurück in den Raum des Probanden und dort gemessen – wie die CenTauR-Standardmethode. Dauer: einige Minuten (Segmentierung).",
         )}
       </p>
-      {!props.t1s.length && <p className="tool-hint">{t("Für CenTauR wird ein T1-MRT benötigt (PET-only und CT folgen).")}</p>}
+      {!props.t1s.length && <p className="tool-hint">{t("Kein T1-MRT geladen – ohne MRT bitte den Weg „PET-only“ wählen.")}</p>}
+        </>
+      ) : (
+        <>
+      <input
+        ref={tplInput}
+        type="file"
+        hidden
+        accept=".nii,.gz"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) props.onLoadPetTemplate(f);
+          e.target.value = "";
+        }}
+      />
+      <div className="button-row">
+        <button className="secondary-btn" disabled={props.running} onClick={() => tplInput.current?.click()}>
+          {props.petTemplate ? t("Tau-PET-Vorlage ersetzen …") : t("Tau-PET-Vorlage laden …")}
+        </button>
+      </div>
+      {props.petTemplate ? (
+        <p className="tool-hint">{props.petTemplate.label}</p>
+      ) : (
+        <InfoText
+          details={t(
+            "Mittleres SUVR-Bild aller Probanden des Tracers im MNI152-2009c-Raum (2 mm), erzeugt aus den MR-normalisierten GAAIN-Referenzdaten (scripts/centaur/buildPetTemplate.test.ts). Es wird wegen der GAAIN-Nutzungsbedingungen nicht mitgeliefert. Angenommen werden ein Mittelbild (3D) oder die Datei mit Negativ- und Positivmittel (4D), aus der das Mittel aller Probanden gebildet wird.",
+          )}
+        >
+          {t("Tau-PET-Vorlage des Tracers laden (NIfTI, MNI152 2009c, 2 mm).")}
+        </InfoText>
+      )}
+      {props.petTemplate?.tracer && props.petTemplate.tracer !== tracer && (
+        <div className="warning-banner">{t("Die Vorlage ist für {a}, gewählt ist {b}.", { a: TRACER_LABELS[props.petTemplate.tracer], b: TRACER_LABELS[tracer] })}</div>
+      )}
+      <p className="tool-hint">
+        {t(
+          "PET affin auf die Tau-PET-Vorlage (NMI), ROIs im MNI-Raum gemessen, SUVR über die Level-B-Kalibrierung auf die Standardmethode abgebildet. Ohne nichtlineare Verformung: Sie zieht das Tau-Muster zur Vorlage und überschätzt. Dauer: etwa eine Minute.",
+        )}
+      </p>
+        </>
+      )}
       {!props.running ? (
-        <button className="primary-btn" disabled={!canRun} onClick={() => pet && t1 && props.onRun(pet.id, t1.id, tracer)}>
+        <button className="primary-btn" disabled={!canRun} onClick={() => pet && props.onRun(pet.id, route === "mr" ? (t1?.id ?? null) : null, tracer, route)}>
           {t("CenTauR bestimmen")}
         </button>
       ) : (
@@ -159,7 +234,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
       {o && (
         <div className="centiloid-result">
           <p className="tool-hint">
-            {o.datasetLabel} · {TRACER_LABELS[o.result.tracer]} · {o.result.level ? `Level ${o.result.level}` : t("nicht validiert")} · {fmt(o.seconds / 60, 1)} min
+            {o.datasetLabel} · {TRACER_LABELS[o.result.tracer]} · {o.result.route === "pet" ? "PET-only" : t("MRT")} · {o.result.level ? `Level ${o.result.level}` : t("nicht validiert")} · {fmt(o.seconds / 60, 1)} min
           </p>
           {o.warnings.map((w) => (
             <div key={w} className="warning-banner">

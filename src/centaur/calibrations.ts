@@ -31,3 +31,30 @@ export const MR_CALIBRATIONS: RouteCalibration[] = [
 export function mrCalibration(tracer: RouteCalibration["tracer"]): RouteCalibration | undefined {
   return MR_CALIBRATIONS.find((c) => c.tracer === tracer);
 }
+
+/**
+ * PET-only route (`centaurPetRoute`: affine NMI to the mean tau-PET template of the tracer, ROI means on the template
+ * grid), Level B on the GAAIN CenTauR reference data (CENTAUR-PLAN, Phase 2). Fitted on the out-of-fold SUVRs of a
+ * 5-fold cross-validation (templates built without the test subjects), so the link holds for subjects not in the
+ * template. Leave-one-out in CTR: see the plan (MK-6240 R² 0,93–0,98, SD ≈ 7,5 CTR in Meta Temporal).
+ */
+export const PET_CALIBRATIONS: RouteCalibration[] = [
+  {
+    route: "pet",
+    tracer: "MK6240",
+    level: "B",
+    toStandard: {
+      Universal: { slope: 1.0032, intercept: -0.0475 },
+      MetaTemporal: { slope: 1.0241, intercept: -0.0658 },
+      MesialTemporal: { slope: 1.0594, intercept: -0.0267 },
+      Temporoparietal: { slope: 1.0125, intercept: -0.0675 },
+      Frontal: { slope: 1.076, intercept: -0.0764 },
+    },
+    source: "GAAIN CenTauR MK-6240 calibration data, n = 50, out-of-fold (Recon validation 12/2026)",
+  },
+];
+
+/** The PET-only calibration for a tracer; undefined = the route is not available for it. */
+export function petCalibration(tracer: RouteCalibration["tracer"]): RouteCalibration | undefined {
+  return PET_CALIBRATIONS.find((c) => c.tracer === tracer);
+}
