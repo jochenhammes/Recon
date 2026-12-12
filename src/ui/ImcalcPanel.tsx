@@ -3,7 +3,7 @@ import { parseInput } from "../components/format";
 import { Card } from "./Card";
 
 import { t, tk } from "../i18n";
-import { T } from "../i18n/T";
+import { T } from "../i18n/Trans";
 export interface ImcalcDataset {
   id: string;
   label: string;

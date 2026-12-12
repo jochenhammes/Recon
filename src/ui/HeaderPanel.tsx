@@ -9,7 +9,7 @@ import { Card } from "./Card";
 import { EDITABLE_VRS, type HeaderEdit, type HeaderRow, headerRows, lockReason, validateValue } from "../header/headerModel";
 
 import { t } from "../i18n";
-import { T } from "../i18n/T";
+import { T } from "../i18n/Trans";
 export interface HeaderPanelProps {
   dataset: LoadedDataset;
   onEditsChange: (edits: HeaderEdit[]) => void;

@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { Card } from "./Card";
 
 import { t } from "../i18n";
-import { T } from "../i18n/T";
+import { T } from "../i18n/Trans";
 export interface DeformationFieldCardProps {
   subjectLabel: string | null;
   canExport: boolean;

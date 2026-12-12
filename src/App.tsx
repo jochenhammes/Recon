@@ -153,7 +153,7 @@ import "./App.css";
 
 /** Route /Recon/twct (also /Recon/twct/): opens the "Triple-Window-CT" column. */
 const TWCT_ROUTE = new RegExp(`^${import.meta.env.BASE_URL}twct/?$`).test(window.location.pathname);
-import { T } from "./i18n/T";
+import { T } from "./i18n/Trans";
 /**
  * A loaded dataset. `matrix` maps its own patient coordinates to the reference dataset's world
  * (identity for the reference itself); it is kept in world space so it stays valid after edits that

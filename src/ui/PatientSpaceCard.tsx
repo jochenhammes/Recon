@@ -4,7 +4,7 @@ import { Card } from "./Card";
 import { InfoText } from "./Info";
 
 import { t } from "../i18n";
-import { T } from "../i18n/T";
+import { T } from "../i18n/Trans";
 
 export interface PatientSpaceOption {
   id: string;

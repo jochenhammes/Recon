@@ -5,7 +5,7 @@ import { Card } from "./Card";
 import type { Option } from "./NormalizationPanel";
 
 import { t } from "../i18n";
-import { T } from "../i18n/T";
+import { T } from "../i18n/Trans";
 export interface TripleWindowRequest {
   ctId: string;
   organId: string;
