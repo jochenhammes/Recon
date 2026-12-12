@@ -130,7 +130,7 @@ Alles wird lokal im Browser berechnet; Daten werden nirgendwohin hochgeladen.
    - der Dateiname auf ein Labelbild hindeutet (`…_seg`, `…_dseg`, `labels`, `aseg` …).
 6. Unter **Vorlagen & Atlanten (Hirn, MNI)** (aufklappen) lassen sich mitgelieferte Vorlagen, Gewebekarten und
    Hirnatlanten laden, selbst heruntergeladene Atlanten einlesen oder eigene Vorlagen laden
-   (siehe [Abschnitt 6.4](#64-vorlagen-und-atlanten-katalog)).
+   (siehe [Abschnitt 6.5](#65-vorlagen-und-atlanten-katalog)).
 
 ### Projekt speichern und öffnen
 
@@ -391,7 +391,37 @@ atlasbasiert auswerten oder im Standardraum speichern.
 4. **SPM/CAT12** (Karte aufklappen): ein in SPM/CAT12 berechnetes Verformungsfeld `y_*.nii` laden (statt selbst zu normalisieren) bzw.
    die App-Normalisierung als `y_*.nii` speichern.
 
-### 6.3 Atlas und SUVR
+### 6.3 Zurück in den Patientenraum
+
+Karte **3 · Zurück in den Patientenraum**: bringt beliebige Datensätze aus dem Standardraum über die **inverse
+Verformung** zurück auf ein Raster des Patienten – z. B. eine z-Karte, ein SUVR-Bild, parametrische Kinetik-Karten,
+IMCALC-Ergebnisse oder einen Atlas zur Kontrolle der VOI-Lage.
+
+1. **Verformung** wählen:
+   - die Normalisierung eines Subjekts aus dieser Sitzung (Normalisierung im Standardraum, Centiloid oder Kortexdicke).
+     Sie wird beim ersten Gebrauch in wenigen Sekunden invertiert; die App merkt sich, mit welcher Normalisierung jeder
+     Standardraum-Datensatz entstanden ist, und wählt sie vor;
+   - oder eine Datei laden (*iy_/y_\*.nii laden*): `iy_*.nii` aus SPM/CAT12 wird direkt verwendet, `y_*.nii` in der App
+     invertiert. Die Datei gehört zum Subjekt, das in Karte 1 als Grundlage gewählt ist.
+2. **Zielraster**: ein Datensatz im Patientenraum, vorgewählt das Subjekt der Verformung (T1). Jedes coregistrierte Bild
+   geht, z. B. das PET-Raster.
+3. **Datensätze im Standardraum** anhaken (vorgewählt der aktive). Schneller: in der Datensatzliste über *⋯ → In den
+   Patientenraum …*.
+4. *In den Patientenraum übertragen*: neue Datensätze `… · Patient (Ziel)`; die Ansicht wechselt in den Patientenraum
+   (Zielraster als Basis).
+
+- Labelbilder werden mit nächstem Nachbarn übertragen, dynamische Serien Frame für Frame. Karten mit leeren Voxeln
+  (z-Karten außerhalb des Kortex) werden nur über definierte Voxel interpoliert.
+- Voxel ohne Umkehrabbildung (außerhalb der Vorlage, gefaltete Bereiche) bleiben leer. Die Karte zeigt deren Anteil und
+  den Restfehler der Inversion (Median typisch weit unter 0,1 mm); über 1 % ohne Umkehrabbildung wird gewarnt.
+- Daten im 2-mm-Standardraum behalten ihre Auflösung, auch auf einem 1-mm-T1; *kubisch* glättet die Darstellung.
+- Intensitäten (SUVR, z, parametrische Werte) werden nicht moduliert; für Volumen- oder Dichtekarten wäre eine
+  Jacobi-Korrektur nötig.
+- *Als iy_\*.nii speichern*: die inverse Verformung auf dem Raster des Subjekts, SPM-kompatibel (Positionen in mm, RAS).
+- Normalisierungen und geladene `iy_`-Felder werden in der Projektdatei gespeichert; berechnete Inverse nicht (sie
+  entstehen beim nächsten Gebrauch neu).
+
+### 6.4 Atlas und SUVR
 
 ![Regionale SUVR mit CerebrA](docs/images/16-atlas-suvr.png)
 
@@ -411,7 +441,7 @@ atlasbasiert auswerten oder im Standardraum speichern.
 7. Das SUVR-Bild (wie jeder Datensatz im Standardraum) lässt sich in der vierten Kachel auf die 3D-Kortexoberfläche
    projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)).
 
-### 6.4 Vorlagen und Atlanten (Katalog)
+### 6.5 Vorlagen und Atlanten (Katalog)
 
 ![Katalog „Vorlagen & Atlanten“ und Schaefer-Atlas auf der MNI-Vorlage in 1 mm](docs/images/14a-vorlagen-atlanten.jpg)
 
@@ -530,6 +560,10 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
   - Die z-Karte folgt dem **eigenen Kortexband des Probanden** (seine Kortexmaske, in den MNI-Raum übertragen): an
     jeder Stelle seiner Rinde zeigt die Farbe, ob die Dicke über (rot) oder unter (blau) der Erwartung liegt. Ausgespart
     bleiben nur Stellen, an denen kaum eine Kontrolle (unter 20 %) Kortex hatte, etwa bei Fehlregistrierung.
+  - *Kortexdicke z (…) · Patient*: dieselbe z-Karte **im Patientenraum** auf dem Raster der Segmentierung, also direkt
+    entlang der Rinde im Original-T1. Dafür werden Mittelwert- und SD-Karte über die inverse Verformung an jedem
+    Kortexvoxel abgetastet; die Dicke ist wie für den MNI-Raum geglättet. Anzeigen: T1 als Basis (*⋯ → Als Basis der
+    Ansicht*), die z-Karte einblenden.
   - Mittelwert und SD tragen „Mittelwert“ und „SD“ im Namen. **IMCALC** erkennt sie deshalb für eigene z-Rechnungen automatisch.
 - **3D-Darstellung:** Dickenkarte (MNI) und z-Karte lassen sich in der vierten Kachel auf die Kortexoberfläche
   projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)); für die z-Karte bietet sich
@@ -1326,7 +1360,7 @@ Haftung.
   Bibliotheken: [THIRD-PARTY-LICENSES.txt](https://github.com/jochenhammes/Recon/blob/main/public/THIRD-PARTY-LICENSES.txt)
 - **Mitgelieferte Daten behalten ihre eigenen Lizenzen**: Modellgewichte der CT-Segmentierung (TotalSegmentator:
   Apache 2.0; MOOSE: CC BY 4.0), Hirnvorlagen und Atlanten (u. a. MNI/McGill, SPM12 GPL v2+, CC0, MIT, CC BY 4.0;
-  Übersicht in [Abschnitt 6.4](#64-vorlagen-und-atlanten-katalog) und in
+  Übersicht in [Abschnitt 6.5](#65-vorlagen-und-atlanten-katalog) und in
   [Hirnvorlagen-Quellen.md](https://github.com/jochenhammes/Recon/blob/main/Hirnvorlagen-Quellen.md)). Bei
   Veröffentlichungen bitte die dort genannten Arbeiten zitieren.
 - Die Kinetikmodelle sind eine Portierung eines MATLAB-Pakets der wissenschaftlichen Arbeitsgruppe MMNI der Universität
