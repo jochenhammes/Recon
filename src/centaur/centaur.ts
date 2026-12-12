@@ -154,7 +154,7 @@ export interface CentaurRoiResult {
 export const UNVALIDATED_SUVR_UNCERTAINTY = 0.03;
 
 /**
- * The same for the PET-only route without a Level-B link (tracers without reference data, own template): uncalibrated
+ * The same for the PET-only and CT routes without a Level-B link (tracers without reference data, own template): uncalibrated
  * PET-only SUVR deviated from the standard method by 3–5 % (median) and up to 8–14 % (90th percentile) for MK-6240 and
  * flortaucipir (cross-validation, CENTAUR-PLAN Phase 2), so ± 10 %.
  */
@@ -192,7 +192,8 @@ export function centaurFromMeans(means: RoiMean[], tracer: Tracer, route: Route,
     rois.push({ roi, suvr, suvrStd, ctr: ctrFromSuvr(suvrStd, eqs[roi]) });
   }
   // Without reference data (and without a calibration) the SUVR is only assumed to match the standard method.
-  const uncertainty = calibration ? undefined : route === "pet" ? UNCALIBRATED_PET_SUVR_UNCERTAINTY : MR_VALIDATION[tracer].status === "unvalidated" ? UNVALIDATED_SUVR_UNCERTAINTY : undefined;
+  // PET-only and CT without a link: ± 10 % (both deviated by up to ~10 % uncalibrated, Phase 1/2).
+  const uncertainty = calibration ? undefined : route !== "mr" ? UNCALIBRATED_PET_SUVR_UNCERTAINTY : MR_VALIDATION[tracer].status === "unvalidated" ? UNVALIDATED_SUVR_UNCERTAINTY : undefined;
   if (uncertainty)
     for (const r of rois) {
       const a = ctrFromSuvr(r.suvrStd * (1 - uncertainty), eqs[r.roi]), b = ctrFromSuvr(r.suvrStd * (1 + uncertainty), eqs[r.roi]);

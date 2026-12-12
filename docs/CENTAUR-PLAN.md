@@ -133,6 +133,8 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   sperrt den Lauf; Vorlagen auf anderem MNI-Raster werden auf MNI152 2009c 2 mm umgerechnet). Ohne Kalibrierung:
   SUVR unverändert, CTR-Bereich für SUVR ± 10 % (`UNCALIBRATED_PET_SUVR_UNCERTAINTY`; unkalibrierte PET-only-SUVR wich
   bei MK-6240/FTP im Median 3–5 %, im 90. Perzentil 8–14 % von der Standardmethode ab), „nicht validiert“.
+- 12.12.2026: **CT-Route umgesetzt** (`src/centaur/ctRoute.ts`, Phase 3), ohne CT-Daten nur über einen T1-Ersatz
+  kalibriert und an Phantomen geprüft (Einzelheiten unter Phase 3). Browser: Ablauf mit Phantom-PET/CT durchgespielt.
 
 ## Hintergrund
 
@@ -285,10 +287,24 @@ Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centil
 
 ## Phase 3 – CT-Route (≈ 2–3 Tage Code)
 
-- **Ablauf:**
-  - CT auf die CT-Vorlage normalisieren, wie bisher in der App: erst NMI, dann Korrelation.
-  - PET über die Hardware-Registrierung übernehmen; optional rigide nachkorrigieren.
-  - Danach ROIs, SUVR und Level-B-Kalibrierung.
+- **Ablauf** (umgesetzt 12.12.2026, `centaurCtRoute`):
+  - PET → CT über die Hardware-Registrierung der PET/CT (gleiche Frame of Reference); bei getrennten Aufnahmen rigide
+    NMI mit Grobsuche;
+  - CT (−1000…2000 HU) affin auf `spm12_Transm` (NMI-Grobsuche, dann NCC), wie die CT-Normalisierung der App;
+  - Brücke SPM-MNI → MNI152 2009c (`SPM_TO_MNI2009C`, affin): geschätzt zwischen den beiden ROI-Sätzen des
+    GAAIN-Pakets (Original in SPM-MNI gegen `CenTauR_to_MNI_nLin`), Dice der abgebildeten ROIs 0,88–0,97 (ohne Brücke
+    0,75–0,87; CT-Vorlage direkt auf das 2009c-T1 registriert schlechter, 0,68–0,84;
+    `scripts/centaur/explore/spmBridge.test.ts`);
+  - PET auf das 2009c-Raster, ROI-Mittel ungeschnitten (das CT liefert keine GM/WM), Level-B-Link, CTR.
+- **Kalibrierung über einen T1-Ersatz:** Die CT-Route ist eine affine anatomische Normalisierung mit Messung auf dem
+  Vorlagenraster. Dieselbe Messung nach T1 → MNI affin (Phase 1, Variante `affine`) ergibt mit Level-B-Link
+  (Leave-one-out) R² 0,982–0,994 und SD 3,6–7,1 CTR (MK-6240) bzw. R² 0,970–0,991 und SD 5,2–8,3 CTR (FTP). Die
+  Koeffizienten dieses Links stehen in `CT_CALIBRATIONS`. Annahme: Das CT findet dieselbe affine Lage wie das T1. Die
+  App zeigt deshalb „Level B (T1-Ersatz, CT nicht validiert)“. Andere Tracer (PI-2620): ohne Link, SUVR ± 10 %.
+- **Prüfung ohne CT-Daten:** Phantom (`src/centaur/ctRoute.test.ts`): Transmissionsvorlage als Pseudo-CT bewegt,
+  skaliert und in HU umgerechnet, PET mit bekannten Werten in Boxen im 2009c-Raum; die SUVRs werden auf ± 0,05
+  wiedergefunden, mit Hardware-Registrierung und mit rigider PET → CT-Registrierung (Start 6 mm / 3° daneben). Prüft
+  Richtungen und Verkettung, nicht die Genauigkeit an echten CTs.
 - **Datenlage.** Die GAAIN-Daten enthalten kein CT.
   - Für einen Vergleich mit dem MR-Standard braucht es eigene Tau-PET/CT-Fälle, zu denen ein T1 vorliegt. Ethikvotum bzw. retrospektive Nutzung klären.
   - Ohne solche Daten wird die Route nur technisch geprüft: Phantom-Tests wie `ctNormalize.test.ts` und Sichtprüfung. Im Abstract wäre sie dann ein Ausblick.
@@ -346,7 +362,8 @@ Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centil
 ## Offene Punkte
 
 1. **CT-Daten.** Gibt es lokale Tau-PET/CT-Fälle (FTP, MK-6240 oder PI-2620), zu denen ein T1-MRT vorliegt?
-2. **GAAIN-Freigabe.** Die Nutzungsbedingungen verbieten „derivative works“ ohne schriftliche Genehmigung. Das betrifft PET-only-Vorlagen und Level-B-Koeffizienten aus GAAIN-Daten, wenn sie in der App mitgeliefert werden. Vorab bei info@gaain.org anfragen. Für das Abstract allein (nur Kennzahlen) ist das weniger kritisch.
+2. **GAAIN-Freigabe.** Betrifft auch die SPM → 2009c-Brücke (aus den GAAIN-ROI-Sätzen geschätzt) und die
+   CT-/PET-only-Koeffizienten. Die Nutzungsbedingungen verbieten „derivative works“ ohne schriftliche Genehmigung. Das betrifft PET-only-Vorlagen und Level-B-Koeffizienten aus GAAIN-Daten, wenn sie in der App mitgeliefert werden. Vorab bei info@gaain.org anfragen. Für das Abstract allein (nur Kennzahlen) ist das weniger kritisch.
 3. **Tracer.** Mit FTP beginnen, dann MK-6240 hinzunehmen. Für PI-2620, RO948 und GTP1 gibt es keine GAAIN-Daten; dort bleibt nur die MR-Route, und sie ist dort nicht selbst geprüft.
 
 ## Quellen

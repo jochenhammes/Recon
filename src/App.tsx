@@ -39,7 +39,7 @@ import { type CentaurRois, ROI_LABELS, loadRois } from "./centaur/rois";
 import { runCentaur as startCentaur } from "./centaur/runCentaur";
 import type { CentaurWorkerResult } from "./workers/centaur.worker";
 import { type CentaurPetTemplate, centaurPetTemplate } from "./centaur/petRoute";
-import { petCalibration } from "./centaur/calibrations";
+import { ctCalibration, petCalibration } from "./centaur/calibrations";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
 import { brainLabelMap } from "./brain/brainSeg";
@@ -2590,11 +2590,12 @@ function App() {
    * the T1 (reused from cortical thickness or an earlier run), then registration, tissue-driven warp and the ROI means
    * in the subject's space in a worker. The PET's registration to the T1 is kept in the app.
    */
-  async function runCentaur(petId: string, t1Id: string | null, tracer: Tracer, route: "mr" | "pet") {
+  /** `anatomyId`: the T1 (MR route) or the CT (CT route); unused for PET-only. */
+  async function runCentaur(petId: string, anatomyId: string | null, tracer: Tracer, route: "mr" | "pet" | "ct") {
     const pet = byId(petId);
-    const t1 = t1Id ? byId(t1Id) : undefined;
+    const t1 = anatomyId ? byId(anatomyId) : undefined;
     if (!pet || !centaurRois || centaurRunning) return;
-    if (route === "mr" ? !t1 : !centaurPetTpl) return;
+    if (route === "pet" ? !centaurPetTpl : !t1) return;
     centaurCancelled.current = false;
     setCentaurRunning(true);
     setCentaurError(null);
@@ -2606,7 +2607,26 @@ function App() {
     };
     try {
       let out: CentaurWorkerResult;
-      if (route === "pet") {
+      if (route === "ct") {
+        const ct = t1!;
+        const frame = pet.dataset.current.geometry.frameOfReferenceUid;
+        // Same PET/CT acquisition: hardware registration (and any manual correction in the app) is kept.
+        const sameFrame = !!frame && frame === ct.dataset.current.geometry.frameOfReferenceUid;
+        const run = startCentaur(
+          { route: "ct", pet: pet.dataset.current, ct: ct.dataset.current, petToCt: multiply4(invert4(ct.matrix), pet.matrix), coregisterPet: !sameFrame, rois: centaurRois, tracer },
+          (s) => setCentaurStatus(`${s} …`),
+        );
+        centaurRun.current = run;
+        out = await run.promise;
+        checkCancel();
+        if (!sameFrame && "petToSubject" in out) updateEntry(pet.id, { matrix: multiply4(ct.matrix, out.petToSubject) });
+        warnings.push(
+          ctCalibration(tracer)
+            ? tx("CT-Route: Kalibrierung über die affine T1-Normalisierung der GAAIN-Daten als Ersatz (dort Level B); mit CT-Daten nicht validiert.")
+            : tx("CT-Route ohne Kalibrierung für {tracer}: nicht validiert, SUVR ± 10 % (siehe Bereich in Klammern).", { tracer: TRACER_LABELS[tracer] }),
+        );
+        if (!sameFrame) warnings.push(tx("PET und CT stammen nicht aus derselben Aufnahme – PET → CT rigide registriert, bitte die Überlagerung prüfen."));
+      } else if (route === "pet") {
         const run = startCentaur({ route: "pet", pet: pet.dataset.current, petTemplate: centaurPetTpl!.volume, rois: centaurRois, tracer }, (s) => setCentaurStatus(`${s} …`));
         centaurRun.current = run;
         out = await run.promise;
@@ -4538,7 +4558,7 @@ function App() {
 
   const thicknessT1s = subjectCandidates.filter((e) => datasetModality(e.dataset) === "MR");
   /** PET candidates for CenTauR: everything but MR – NIfTI files often carry no modality. */
-  const centaurPets = subjectCandidates.filter((e) => datasetModality(e.dataset) !== "MR");
+  const centaurPets = subjectCandidates.filter((e) => datasetModality(e.dataset) !== "MR" && !ctEntries.includes(e));
   const suvrTab = (
     <>
       <CentiloidPanel
@@ -4589,6 +4609,8 @@ function App() {
         running={centaurRunning}
         status={centaurStatus}
         onRun={(p, t, tr, route) => void runCentaur(p, t, tr, route)}
+        cts={ctEntries.map((e) => ({ id: e.id, label: entryLabel(e) }))}
+        defaultCtId={(ctEntries.find((e) => e.dataset.current.geometry.frameOfReferenceUid && e.dataset.current.geometry.frameOfReferenceUid === (centaurPets.find((p) => datasetModality(p.dataset) === "PT") ?? centaurPets[0])?.dataset.current.geometry.frameOfReferenceUid) ?? ctEntries[0])?.id ?? null}
         petTemplate={centaurPetTpl ? { label: `${centaurPetTpl.fileName} – ${centaurPetTpl.note}`, tracer: centaurPetTpl.tracer } : null}
         onLoadPetTemplate={(f) => void loadCentaurPetTemplate(f)}
         onCancel={() => {

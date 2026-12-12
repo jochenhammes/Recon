@@ -1,9 +1,11 @@
 import { type MrRouteOutput, centaurMrRoute } from "../centaur/mrRoute";
 import { type PetRouteOutput, centaurPetRoute } from "../centaur/petRoute";
+import { type CtRouteOutput, centaurCtRoute } from "../centaur/ctRoute";
+import type { Mat4 } from "../core/transform";
 import type { Tracer } from "../centaur/centaur";
 import type { CentaurRois } from "../centaur/rois";
 import { t } from "../i18n";
-import { BUNDLED_MNI, MNI_PROBSEG, fetchNifti } from "../normalization/templates";
+import { BUNDLED_MNI, BUNDLED_PET_TEMPLATES, MNI_PROBSEG, fetchNifti } from "../normalization/templates";
 import { type TargetGrid, resampleInto } from "../resample/resample";
 import { worldToVoxelTransform } from "../core/geometry";
 import { Volume3D } from "../viewer/volume";
@@ -30,9 +32,21 @@ export interface CentaurPetJob {
   tracer: Tracer;
 }
 
-export type CentaurJob = CentaurMrJob | CentaurPetJob;
+/** CT route: the CT of the PET/CT instead of the T1; PET world → CT world from the app (hardware registration). */
+export interface CentaurCtJob {
+  route: "ct";
+  pet: VolumeMsg;
+  ct: VolumeMsg;
+  petToCt: Mat4;
+  /** PET and CT from different acquisitions: refine by rigid NMI. */
+  coregisterPet: boolean;
+  rois: CentaurMrJob["rois"];
+  tracer: Tracer;
+}
 
-export type CentaurWorkerResult = MrRouteOutput | PetRouteOutput;
+export type CentaurJob = CentaurMrJob | CentaurPetJob | CentaurCtJob;
+
+export type CentaurWorkerResult = MrRouteOutput | PetRouteOutput | CtRouteOutput;
 
 const vol = (v: VolumeMsg) => new Volume3D(v.data, v.nz, v.ny, v.nx, v.voxelSpacingMm, v.geometry);
 
@@ -42,6 +56,8 @@ const STAGES: Record<string, () => string> = {
   affin: () => t("T1 → MNI (affin)"),
   "pet-affin": () => t("PET → Tau-PET-Vorlage (affin)"),
   "pet-template-grid": () => t("Vorlage auf das MNI152-2009c-Raster umrechnen"),
+  "PET → CT": () => t("PET → CT coregistrieren"),
+  "ct-affin": () => t("CT → MNI (affin, CT-Vorlage)"),
   nichtlinear: () => t("Verformung über die Gewebesegmentierung"),
   measure: () => t("ROIs im Probandenraum auswerten"),
 };
@@ -54,6 +70,13 @@ self.onmessage = async (event: MessageEvent<CentaurJob>) => {
     const rois: CentaurRois = { space: job.rois.space, source: job.rois.source, volumes: {} };
     for (const [k, v] of Object.entries(job.rois.volumes)) if (v) (rois.volumes as Record<string, Volume3D>)[k] = vol(v);
     const onStage = (s: string) => post({ type: "progress", stage: STAGES[s]?.() ?? s });
+    if (job.route === "ct") {
+      const transm = BUNDLED_PET_TEMPLATES.find((x) => x.id === "spm-transm")!;
+      const [ctTpl, mask] = await Promise.all([fetchNifti(transm.file), fetchNifti(BUNDLED_MNI.mask)]);
+      const out = centaurCtRoute({ pet: vol(job.pet), ct: vol(job.ct), petToCt: job.petToCt, coregisterPet: job.coregisterPet, ctTemplate: ctTpl.volume, mniGrid: mask.volume, rois, tracer: job.tracer, onStage });
+      post({ type: "result", result: out }, [out.normalization.field.buffer]);
+      return;
+    }
     if (job.route === "pet") {
       const mask = await fetchNifti(BUNDLED_MNI.mask);
       // The template on the grid of the MNI152 2009c brain mask (2 mm); another MNI grid (e.g. SPM, 91 × 109 × 91) is

@@ -5,7 +5,7 @@ import { InfoText } from "./Info";
 import type { Option } from "./NormalizationPanel";
 import { CUT_POINTS, MR_VALIDATION, TRACERS, TRACER_LABELS, TRACER_WINDOWS, type CentaurResult, type Tracer } from "../centaur/centaur";
 import { ROI_LABELS, type RoiMean } from "../centaur/rois";
-import { petCalibration } from "../centaur/calibrations";
+import { ctCalibration, petCalibration } from "../centaur/calibrations";
 
 import { t, tk } from "../i18n";
 
@@ -32,6 +32,9 @@ export interface CentaurPanelProps {
   defaultPetId: string | null;
   t1s: Option[];
   defaultT1Id: string | null;
+  /** CT datasets (CT route), default preferably the CT of the PET/CT. */
+  cts: Option[];
+  defaultCtId: string | null;
   /** Tracer guessed from the PET's DICOM header, if any. */
   guessTracer: (petId: string) => Tracer | null;
   running: boolean;
@@ -45,13 +48,15 @@ export interface CentaurPanelProps {
   error: string | null;
 }
 
-export type CentaurRoute = "mr" | "pet";
+export type CentaurRoute = "mr" | "pet" | "ct";
 
 /**
  * Tracers of the PET-only route: those with a Level-B calibration (GAAIN reference data) and the released tracers
  * without reference data (PI-2620), which need their own template and are reported with ± 10 % SUVR uncertainty.
  */
 const PET_TRACERS = TRACERS.filter((x) => !!petCalibration(x) || MR_VALIDATION[x].released);
+/** Tracers of the CT route: with the surrogate calibration (T1 affine on the GAAIN data) and the released others. */
+const CT_TRACERS = TRACERS.filter((x) => !!ctCalibration(x) || MR_VALIDATION[x].released);
 
 const fmt = (v: number, d = 2) => (Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 
@@ -67,13 +72,15 @@ export function CentaurPanel(props: CentaurPanelProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const tplInput = useRef<HTMLInputElement>(null);
   const [routeChoice, setRoute] = useState<CentaurRoute | null>(null);
-  // Without a T1 the PET-only route is the default.
-  const route: CentaurRoute = routeChoice ?? (props.t1s.length ? "mr" : "pet");
-  const released = route === "pet" ? PET_TRACERS : TRACERS.filter((x) => MR_VALIDATION[x].released);
+  // Default: MR with a T1, else CT with a CT, else PET-only.
+  const route: CentaurRoute = routeChoice ?? (props.t1s.length ? "mr" : props.cts.length ? "ct" : "pet");
+  const released = route === "pet" ? PET_TRACERS : route === "ct" ? CT_TRACERS : TRACERS.filter((x) => MR_VALIDATION[x].released);
   const [petId, setPetId] = useState<string | null>(null);
   const [t1Id, setT1Id] = useState<string | null>(null);
+  const [ctId, setCtId] = useState<string | null>(null);
   const [tracerChoice, setTracer] = useState<Tracer | null>(null);
   const pet = props.pets.find((p) => p.id === petId) ?? props.pets.find((p) => p.id === props.defaultPetId) ?? props.pets[0] ?? null;
+  const ct = props.cts.find((p) => p.id === ctId) ?? props.cts.find((p) => p.id === props.defaultCtId) ?? props.cts[0] ?? null;
   const t1 = props.t1s.find((p) => p.id === t1Id) ?? props.t1s.find((p) => p.id === props.defaultT1Id) ?? props.t1s[0] ?? null;
   const guessed = pet ? props.guessTracer(pet.id) : null;
   const tplTracer = route === "pet" ? props.petTemplate?.tracer : null;
@@ -83,7 +90,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
   const win = TRACER_WINDOWS[tracer];
   // A template named for another tracer does not fit (calibration and uptake pattern are tracer-specific).
   const tplMismatch = route === "pet" && !!props.petTemplate?.tracer && props.petTemplate.tracer !== tracer;
-  const canRun = !!props.roisLoaded && !!pet && (route === "mr" ? !!t1 : !!props.petTemplate && !tplMismatch) && !props.running;
+  const canRun = !!props.roisLoaded && !!pet && (route === "mr" ? !!t1 : route === "ct" ? !!ct : !!props.petTemplate && !tplMismatch) && !props.running;
   const o = props.outcome;
   const meta = o?.result.rois.find((r) => r.roi === "MetaTemporal");
 
@@ -134,6 +141,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
         {t("Weg")}
         <select value={route} disabled={props.running} onChange={(e) => setRoute(e.target.value as CentaurRoute)}>
           <option value="mr">{t("MRT (Standardmethode)")}</option>
+          <option value="ct">{t("CT (PET/CT, ohne MRT)")}</option>
           <option value="pet">{t("PET-only (ohne MRT)")}</option>
         </select>
       </label>
@@ -143,12 +151,26 @@ export function CentaurPanel(props: CentaurPanelProps) {
           {released.map((x) => (
             <option key={x} value={x}>
               {TRACER_LABELS[x]}
-              {route === "pet" ? (petCalibration(x) ? " (Level B)" : ` (${t("nicht validiert, eigene Vorlage")})`) : MR_VALIDATION[x].status === "unvalidated" ? ` (${t("nicht validiert")})` : ` (Level ${MR_VALIDATION[x].status})`}
+              {route === "pet"
+                ? petCalibration(x)
+                  ? " (Level B)"
+                  : ` (${t("nicht validiert, eigene Vorlage")})`
+                : route === "ct"
+                  ? ctCalibration(x)
+                    ? ` (${t("Level B über T1-Ersatz")})`
+                    : ` (${t("nicht validiert")})`
+                  : MR_VALIDATION[x].status === "unvalidated" ? ` (${t("nicht validiert")})` : ` (Level ${MR_VALIDATION[x].status})`}
             </option>
           ))}
         </select>
       </label>
-      {route === "pet" ? (
+      {route === "ct" ? (
+        <div className="warning-banner">
+          {ctCalibration(tracer)
+            ? t("Die GAAIN-Referenzdaten enthalten kein CT. Kalibriert ist die CT-Route über dieselbe Messung nach affiner T1-Normalisierung (Level B, R² 0,97–0,99); das setzt voraus, dass das CT dieselbe affine Lage findet wie das T1. Mit CT-Daten nicht validiert, nur an Phantomen geprüft.")
+            : t("Nicht validiert: keine Referenzdaten und keine Kalibrierung der CT-Route für diesen Tracer. SUVR ohne Umrechnung, Ergebnis mit einem Bereich für SUVR ± 10 %. Nur für Forschungszwecke.")}
+        </div>
+      ) : route === "pet" ? (
         PET_NOTES[tracer] ? (
           <p className="tool-hint">{t(PET_NOTES[tracer])}</p>
         ) : (
@@ -173,7 +195,24 @@ export function CentaurPanel(props: CentaurPanelProps) {
           ))}
         </select>
       </label>
-      {route === "mr" ? (
+      {route === "ct" ? (
+        <>
+          <label className="field">
+            CT
+            <select value={ct?.id ?? ""} disabled={props.running} onChange={(e) => setCtId(e.target.value)}>
+              {props.cts.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {t(p.label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!props.cts.length && <p className="tool-hint">{t("Kein CT geladen – bitte das CT der PET/CT laden.")}</p>}
+          <p className="tool-hint">
+            {t("PET über die Hardware-Registrierung der PET/CT (bei getrennten Aufnahmen rigide registriert), CT affin auf die SPM-Transmissionsvorlage und weiter in den MNI152-2009c-Raum, ROIs dort gemessen, SUVR über die Kalibrierung auf die Standardmethode abgebildet. Dauer: unter einer Minute.")}
+          </p>
+        </>
+      ) : route === "mr" ? (
         <>
       <label className="field">
         {t("T1-MRT")}
@@ -237,7 +276,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
         </>
       )}
       {!props.running ? (
-        <button className="primary-btn" disabled={!canRun} onClick={() => pet && props.onRun(pet.id, route === "mr" ? (t1?.id ?? null) : null, tracer, route)}>
+        <button className="primary-btn" disabled={!canRun} onClick={() => pet && props.onRun(pet.id, route === "mr" ? (t1?.id ?? null) : route === "ct" ? (ct?.id ?? null) : null, tracer, route)}>
           {t("CenTauR bestimmen")}
         </button>
       ) : (
@@ -251,7 +290,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
       {o && (
         <div className="centiloid-result">
           <p className="tool-hint">
-            {o.datasetLabel} · {TRACER_LABELS[o.result.tracer]} · {o.result.route === "pet" ? "PET-only" : t("MRT")} · {o.result.level ? `Level ${o.result.level}` : t("nicht validiert")} · {fmt(o.seconds / 60, 1)} min
+            {o.datasetLabel} · {TRACER_LABELS[o.result.tracer]} · {o.result.route === "pet" ? "PET-only" : o.result.route === "ct" ? "CT" : t("MRT")} · {o.result.level ? `Level ${o.result.level}${o.result.route === "ct" ? ` (${t("T1-Ersatz, CT nicht validiert")})` : ""}` : t("nicht validiert")} · {fmt(o.seconds / 60, 1)} min
           </p>
           {o.warnings.map((w) => (
             <div key={w} className="warning-banner">
@@ -322,12 +361,12 @@ export function CentaurPanel(props: CentaurPanelProps) {
               </tbody>
             </table>
           </BigTable>
-          {o.result.uncertainty && o.result.route === "pet" && (
+          {o.result.uncertainty && o.result.route !== "mr" && (
             <p className="tool-hint">
-              {t("Ohne Kalibrierung: In Klammern der CTR-Bereich für SUVR ± {p} % (Abweichung der unkalibrierten PET-only-SUVR von der Standardmethode bei MK-6240 und Flortaucipir: Median 3–5 %, 90 % der Werte bis 8–14 %). „Grenzwertig“: Die Einordnung kann innerhalb dieses Bereichs kippen.", { p: Math.round(o.result.uncertainty * 100) })}
+              {t("Ohne Kalibrierung: In Klammern der CTR-Bereich für SUVR ± {p} % (Abweichung der unkalibrierten PET-only- bzw. affinen SUVR von der Standardmethode bei MK-6240 und Flortaucipir bis etwa 10 %). „Grenzwertig“: Die Einordnung kann innerhalb dieses Bereichs kippen.", { p: Math.round(o.result.uncertainty * 100) })}
             </p>
           )}
-          {o.result.uncertainty && o.result.route !== "pet" && (
+          {o.result.uncertainty && o.result.route === "mr" && (
             <p className="tool-hint">
               {t("Nicht validierter Tracer: In Klammern der CTR-Bereich für SUVR ± {p} % (Abweichung der App von der Standardmethode bei MK-6240 und Flortaucipir: 0–3 %). „Grenzwertig“: Die Einordnung kann innerhalb dieses Bereichs kippen.", { p: Math.round(o.result.uncertainty * 100) })}
             </p>

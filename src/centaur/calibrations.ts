@@ -71,3 +71,44 @@ export const PET_CALIBRATIONS: RouteCalibration[] = [
 export function petCalibration(tracer: RouteCalibration["tracer"]): RouteCalibration | undefined {
   return PET_CALIBRATIONS.find((c) => c.tracer === tracer);
 }
+
+/**
+ * CT route (`centaurCtRoute`: CT → CT template affine, PET via the PET/CT hardware registration, ROI means on the MNI
+ * grid, uncut). The GAAIN data have no CT, so the link is fitted on the same measurement after T1 → MNI152 2009c
+ * affine (CENTAUR-PLAN Phase 1, variant "affine", all subjects; leave-one-out in CTR: MK-6240 R² 0,982–0,994,
+ * SD 3,6–7,1; FTP R² 0,970–0,991, SD 5,2–8,3). It holds for the CT as far as the CT finds the same affine as the T1 –
+ * not validated with CT data (level reported as "B" with the note that it is a surrogate).
+ */
+export const CT_CALIBRATIONS: RouteCalibration[] = [
+  {
+    route: "ct",
+    tracer: "MK6240",
+    level: "B",
+    toStandard: {
+      Universal: { slope: 1.0685, intercept: -0.0495 },
+      MetaTemporal: { slope: 1.1305, intercept: -0.1408 },
+      MesialTemporal: { slope: 1.1302, intercept: -0.1182 },
+      Temporoparietal: { slope: 1.0885, intercept: -0.0784 },
+      Frontal: { slope: 1.1114, intercept: -0.0686 },
+    },
+    source: "GAAIN CenTauR MK-6240, n = 50, T1 affine as surrogate for the CT (Recon validation 12/2026)",
+  },
+  {
+    route: "ct",
+    tracer: "FTP",
+    level: "B",
+    toStandard: {
+      Universal: { slope: 1.0485, intercept: -0.0389 },
+      MetaTemporal: { slope: 1.1245, intercept: -0.1053 },
+      MesialTemporal: { slope: 0.9992, intercept: 0.0156 },
+      Temporoparietal: { slope: 1.0765, intercept: -0.0635 },
+      Frontal: { slope: 1.0093, intercept: -0.0251 },
+    },
+    source: "GAAIN CenTauR FTP, n = 100, T1 affine as surrogate for the CT (Recon validation 12/2026)",
+  },
+];
+
+/** The CT-route calibration for a tracer, or undefined. */
+export function ctCalibration(tracer: RouteCalibration["tracer"]): RouteCalibration | undefined {
+  return CT_CALIBRATIONS.find((c) => c.tracer === tracer);
+}
