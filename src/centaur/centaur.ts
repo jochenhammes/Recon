@@ -49,7 +49,7 @@ export const MR_VALIDATION: Record<Tracer, { status: Validation; released: boole
 export function tracerFromName(name: string | undefined): Tracer | null {
   if (!name) return null;
   const n = name.toLowerCase().replace(/[\s_]/g, "");
-  if (/flortaucipir|av-?1451|tauvid/.test(n)) return "FTP";
+  if (/flortaucipir|av-?1451|tauvid/.test(n) || /(^|[^a-z])ftp([^a-z]|$)/i.test(name)) return "FTP";
   if (/mk-?6240|florquinitau/.test(n)) return "MK6240";
   if (/pi-?2620/.test(n)) return "PI2620";
   if (/ro-?948/.test(n)) return "RO948";

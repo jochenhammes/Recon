@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mrCalibration } from "./calibrations";
-import { CUT_POINTS, MR_VALIDATION, STANDARD_EQUATIONS, TRACERS, biologicalStage, centaurFromMeans, ctrFromSuvr, tauGroup } from "./centaur";
+import { CUT_POINTS, MR_VALIDATION, STANDARD_EQUATIONS, TRACERS, biologicalStage, centaurFromMeans, ctrFromSuvr, tauGroup, tracerFromName } from "./centaur";
 import { ROI_NAMES, type RoiMean } from "./rois";
 
 const mean = (name: RoiMean["name"], m: number): RoiMean => ({ name, mean: m, voxels: 1, volumeMl: 1 });
@@ -97,5 +97,13 @@ describe("CenTauR scale (Moscoso Rial et al. 2026)", () => {
     expect(m.uncertainty).toBeUndefined();
     expect(m.rois[0].ctrRange).toBeUndefined();
     expect(m.borderline).toEqual({});
+  });
+
+  it("recognises the tracer in header and file names", () => {
+    expect(tracerFromName("Flortaucipir F18")).toBe("FTP");
+    expect(tracerFromName("AD01_T0_FTP")).toBe("FTP");
+    expect(tracerFromName("sftp_export")).toBeNull();
+    expect(tracerFromName("31_T0_MK6240")).toBe("MK6240");
+    expect(tracerFromName("PI-2620")).toBe("PI2620");
   });
 });
