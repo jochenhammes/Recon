@@ -33,7 +33,10 @@ const mad = (a: number[]) => {
   return 1.4826 * median(a.map((x) => Math.abs(x - m)));
 };
 
-/** Robust outliers (> 4 MAD) in the age-adjusted global thickness, cortex volume or normalization fit. */
+/**
+ * Robust outliers (> 4 MAD) in the age-adjusted global thickness, cortex volume or normalization fit, and warps that
+ * fold in more than FOLD_MAX (default 1 %) of the brain voxels (the app warns above the same limit).
+ */
 function qcExclusions(recs: Rec[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of env("EXCLUDE").split(",").map((s) => s.trim()).filter(Boolean)) out.set(id, "EXCLUDE");
@@ -63,7 +66,8 @@ function qcExclusions(recs: Rec[]): Map<string, string> {
       if (Number.isFinite(v[i]) && dev > 4 * d && !out.has(r.id)) out.set(r.id, `${name}: ${v[i].toFixed(3)} (Median ${m.toFixed(3)}, MAD ${d.toFixed(3)})`);
     });
   }
-  for (const r of recs) if ((r.qc.warp?.foldedFraction ?? 0) > 0.01 && !out.has(r.id)) out.set(r.id, `Faltungen ${(100 * r.qc.warp!.foldedFraction).toFixed(2)} %`);
+  const foldMax = Number(env("FOLD_MAX", "0.01"));
+  for (const r of recs) if ((r.qc.warp?.foldedFraction ?? 0) > foldMax && !out.has(r.id)) out.set(r.id, `Faltungen ${(100 * r.qc.warp!.foldedFraction).toFixed(2)} %`);
   return out;
 }
 
@@ -160,6 +164,22 @@ it("fit normative maps", () => {
     report.push(`## Prüfung an zurückgehaltenen Kontrollen`, "", `Modell aus ${train.length}, geprüft an ${held.length} Kontrollen:`, "", ...holdoutCheck(fitAll(train, nMask, labels), held, nMask), "");
   }
   const fits = fitAll(recs, nMask, labels);
+
+  // controls excluded only for folding: how far off are they against the final model? (decides whether FOLD_MAX could
+  // be relaxed – folding mostly affects HH/IOP and so the 3 T term)
+  const folded = all.filter((r) => excluded.get(r.id)?.startsWith("Faltungen"));
+  if (folded.length) {
+    const bins: [string, (r: Rec) => boolean][] = [
+      ["1–2 %", (r) => r.qc.warp!.foldedFraction <= 0.02],
+      ["2–4 %", (r) => r.qc.warp!.foldedFraction > 0.02 && r.qc.warp!.foldedFraction <= 0.04],
+      ["> 4 %", (r) => r.qc.warp!.foldedFraction > 0.04],
+    ];
+    report.push(`## Wegen Faltungen ausgeschlossene Kontrollen gegen das Modell`, "");
+    for (const [name, pred] of bins) {
+      const sel = folded.filter(pred);
+      if (sel.length) report.push(`Faltungen ${name} (n = ${sel.length}):`, "", ...holdoutCheck(fits, sel, nMask), "");
+    }
+  }
 
   // maps on the template grid (0 outside the brain mask / where undefined; n = 0 marks undefined voxels)
   mkdirSync(OUT_PUBLIC, { recursive: true });

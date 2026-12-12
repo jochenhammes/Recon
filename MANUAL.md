@@ -539,9 +539,16 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
 
 **Normdaten**
 
-- **Herkunft:** IXI-Datensatz, etwa 560 gesunde Erwachsene von 20–86 Jahren aus drei Londoner Kliniken (1,5 T und 3 T), CC BY-SA 3.0. Er wurde mit genau dieser Pipeline ausgewertet (`scripts/normative`).
+- **Herkunft:** IXI-Datensatz, gesunde Erwachsene von 20–86 Jahren aus drei Londoner Kliniken (1,5 T und 3 T), CC BY-SA 3.0. Alle 563 Probanden mit Alters- und Geschlechtsangabe wurden mit genau dieser Pipeline ausgewertet (`scripts/normative`).
+- **Im Modell:** 424 Kontrollen (240 w, 184 m; Guys 310, HH 94, IOP 20). Ausgeschlossen wurden 139, fast alle, weil die
+  Verformung auf MNI in mehr als 1 % der Hirnvoxel faltet – das betrifft vor allem HH (3 T) und IOP. Der 3-T-Term ruht
+  daher auf rund 90 Kontrollen. Die App warnt bei Patienten ab derselben Grenze.
+- **Kennzahlen:** globale Dicke 2,45 mm mit 50 J. (Mann, 1,5 T), etwa −0,004 mm pro Jahr; am dünnsten pericalcarin,
+  Cuneus und lingual (1,5–1,9 mm), am dicksten entorhinal und Insel (3,0–3,5 mm).
+- **Prüfung an zurückgehaltenen Kontrollen** (Modell aus 381, geprüft an 43): z der globalen Dicke im Mittel 0,01
+  (SD 0,86); Voxel-z gemittelt je Kontrolle 0,01 (SD 0,29), Streuung innerhalb einer Kontrolle 0,88 (erwartet ≈ 1).
 - **Modell je Voxel und Region:** Dicke = β₀ + β₁·a + β₂·a² + β₃·weiblich + β₄·[3 T], mit a = (Alter − 50)/10. Die Streuung hängt linear vom Alter ab.
-- **Fehlende Normkarten:** Liegen sie nicht bei, rechnet die Karte nur die Dicke.
+- **Fehlende Normkarten:** In Ausgaben ohne `public/normative/thickness-ixi/` rechnet die Karte nur die Dicke.
 
 **Grenzen**
 

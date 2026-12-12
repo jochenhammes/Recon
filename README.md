@@ -99,8 +99,8 @@ Impressum und Datenschutzerklärung: [Handbuch, Abschnitt 18](MANUAL.md#18-impre
   Modellgewichte CC BY 4.0, nach ONNX exportiert (`tools/ctseg-onnx/export_nnunet.py --fold=fold_all`), siehe `NOTICE.txt`.
 - `public/models/fastsurfer-vinn/`: FastSurferVINN aparc.DKTatlas+aseg (Henschel et al., NeuroImage 2020/2022; Deep-MI/FastSurfer),
   Code und Gewichte Apache-2.0, nach ONNX exportiert (drei Schnittrichtungen), siehe `NOTICE.txt`.
-- `public/normative/thickness-ixi/` (sobald erzeugt): Normkarten der Kortexdicke aus dem IXI-Datensatz
-  (brain-development.org), CC BY-SA 3.0, mit `scripts/normative` aus den Bildern abgeleitet; keine Einzelbilder.
+- `public/normative/thickness-ixi/`: Normkarten der Kortexdicke aus dem IXI-Datensatz
+  (brain-development.org), CC BY-SA 3.0, mit `scripts/normative` aus den Bildern abgeleitet (424 Kontrollen, 20–86 J.); keine Einzelbilder, siehe `NOTICE.txt`.
 - `public/surfaces/mni152-2009c/`: Kortexoberflächen (white, mid, pial, aufgebläht) der MNI152-2009c-Vorlage, mit
   `scripts/surface` aus Vorlage und FastSurferVINN-Segmentierung erzeugt; Lizenz der Vorlage (MNI/McGill), siehe `NOTICE.txt`.
 - `public/coi-serviceworker.js`: coi-serviceworker 0.1.7 (G. Zuidhof), MIT (`LICENSE-coi-serviceworker.txt`), angepasst –

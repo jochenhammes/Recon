@@ -103,7 +103,10 @@ Das dauert wenige Minuten. Der Bericht `work/thickness-ixi/fit-report.md` enthä
 
 - **Ausschlüsse:**
   - Ausreißer > 4 MAD bei der altersbereinigten globalen Dicke, dem Kortexvolumen oder der Normalisierungsgüte;
-  - mehr als 1 % gefaltete Voxel im Warp.
+  - mehr als 1 % gefaltete Voxel im Warp (Grenze mit `FOLD_MAX=0.02` usw. änderbar). Faltungen treten vor allem bei HH (3 T)
+    und IOP auf; der Bericht zeigt deshalb auch, wie gut die nur deswegen ausgeschlossenen Kontrollen zum Modell passen
+    (z-Werte nach Faltungsanteil gestaffelt). Liegen sie nahe 0/1, kann die Grenze gelockert werden. Nur die Anpassung
+    wird wiederholt, die Verarbeitung nicht.
   - Mit `EXCLUDE=IXI012-HH-1211,…` lassen sich Probanden von Hand ausschließen.
 - **Hold-out-Prüfung:** Jeder 10. Proband wird mit einem Modell aus den übrigen bewertet. Erwartet werden z-Werte mit einem Mittelwert ≈ 0 und einer SD ≈ 1. Der Abstand stellt sich mit `HOLDOUT` ein.
 - **Kennzahlen:** globale Dicke nach Alter, Geschlecht und Feldstärke.
