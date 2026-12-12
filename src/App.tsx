@@ -39,6 +39,7 @@ import { type CentaurRois, ROI_LABELS, loadRois } from "./centaur/rois";
 import { runCentaur as startCentaur } from "./centaur/runCentaur";
 import type { CentaurWorkerResult } from "./workers/centaur.worker";
 import { type CentaurPetTemplate, centaurPetTemplate } from "./centaur/petRoute";
+import { petCalibration } from "./centaur/calibrations";
 import { ThicknessPanel, type NormInfo, type ThicknessOutcome } from "./ui/ThicknessPanel";
 import { BRAIN_MODEL_ATTRIBUTION, runBrainSegmentation, type BrainSegResult, type BrainSegRun } from "./brain/brainSegment";
 import { brainLabelMap } from "./brain/brainSeg";
@@ -2610,7 +2611,7 @@ function App() {
         centaurRun.current = run;
         out = await run.promise;
         checkCancel();
-        if (centaurPetTpl!.tracer && centaurPetTpl!.tracer !== tracer) warnings.push(tx("Die Vorlage ist für {a}, gewählt ist {b}.", { a: TRACER_LABELS[centaurPetTpl!.tracer], b: TRACER_LABELS[tracer] }));
+        if (!petCalibration(tracer)) warnings.push(tx("PET-only ohne Kalibrierung für {tracer}: eigene Vorlage, nicht validiert, SUVR ± 10 % (siehe Bereich in Klammern).", { tracer: TRACER_LABELS[tracer] }));
       } else {
         const vol = t1!.dataset.current;
         let seg = centaurSeg.current?.vol === vol ? centaurSeg.current.seg : thicknessCache.current?.vol === vol ? thicknessCache.current.seg : undefined;

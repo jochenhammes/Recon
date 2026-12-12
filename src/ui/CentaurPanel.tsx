@@ -47,8 +47,11 @@ export interface CentaurPanelProps {
 
 export type CentaurRoute = "mr" | "pet";
 
-/** Tracers with a Level-B calibration of the PET-only route (GAAIN reference data). */
-const PET_TRACERS = TRACERS.filter((x) => !!petCalibration(x));
+/**
+ * Tracers of the PET-only route: those with a Level-B calibration (GAAIN reference data) and the released tracers
+ * without reference data (PI-2620), which need their own template and are reported with ± 10 % SUVR uncertainty.
+ */
+const PET_TRACERS = TRACERS.filter((x) => !!petCalibration(x) || MR_VALIDATION[x].released);
 
 const fmt = (v: number, d = 2) => (Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 
@@ -78,7 +81,9 @@ export function CentaurPanel(props: CentaurPanelProps) {
   const tracer: Tracer = tracerChoice && released.includes(tracerChoice) ? tracerChoice : guessed && released.includes(guessed) ? guessed : fallback;
   const v = MR_VALIDATION[tracer];
   const win = TRACER_WINDOWS[tracer];
-  const canRun = !!props.roisLoaded && !!pet && (route === "mr" ? !!t1 : !!props.petTemplate) && !props.running;
+  // A template named for another tracer does not fit (calibration and uptake pattern are tracer-specific).
+  const tplMismatch = route === "pet" && !!props.petTemplate?.tracer && props.petTemplate.tracer !== tracer;
+  const canRun = !!props.roisLoaded && !!pet && (route === "mr" ? !!t1 : !!props.petTemplate && !tplMismatch) && !props.running;
   const o = props.outcome;
   const meta = o?.result.rois.find((r) => r.roi === "MetaTemporal");
 
@@ -129,7 +134,7 @@ export function CentaurPanel(props: CentaurPanelProps) {
         {t("Weg")}
         <select value={route} disabled={props.running} onChange={(e) => setRoute(e.target.value as CentaurRoute)}>
           <option value="mr">{t("MRT (Standardmethode)")}</option>
-          <option value="pet">{t("PET-only (ohne MRT, Level B)")}</option>
+          <option value="pet">{t("PET-only (ohne MRT)")}</option>
         </select>
       </label>
       <label className="field">
@@ -138,13 +143,19 @@ export function CentaurPanel(props: CentaurPanelProps) {
           {released.map((x) => (
             <option key={x} value={x}>
               {TRACER_LABELS[x]}
-              {route === "pet" ? " (Level B)" : MR_VALIDATION[x].status === "unvalidated" ? ` (${t("nicht validiert")})` : ` (Level ${MR_VALIDATION[x].status})`}
+              {route === "pet" ? (petCalibration(x) ? " (Level B)" : ` (${t("nicht validiert, eigene Vorlage")})`) : MR_VALIDATION[x].status === "unvalidated" ? ` (${t("nicht validiert")})` : ` (Level ${MR_VALIDATION[x].status})`}
             </option>
           ))}
         </select>
       </label>
       {route === "pet" ? (
-        <p className="tool-hint">{t(PET_NOTES[tracer] ?? "")}</p>
+        PET_NOTES[tracer] ? (
+          <p className="tool-hint">{t(PET_NOTES[tracer])}</p>
+        ) : (
+          <div className="warning-banner">
+            {t("Nicht validiert: keine Referenzdaten und keine Kalibrierung des PET-only-Wegs. Benötigt wird eine eigene Tau-PET-Vorlage dieses Tracers (Mittelbild in SUVR, MNI-Raum); die SUVR wird ohne Umrechnung verwendet, das Ergebnis mit einem Bereich für SUVR ± 10 % angegeben. Nur für Forschungszwecke.")}
+          </div>
+        )
       ) : v.status === "unvalidated" ? (
         <div className="warning-banner">{t(v.note)}</div>
       ) : (
@@ -204,14 +215,19 @@ export function CentaurPanel(props: CentaurPanelProps) {
       ) : (
         <InfoText
           details={t(
-            "Mittleres SUVR-Bild aller Probanden des Tracers im MNI152-2009c-Raum (2 mm), erzeugt aus den MR-normalisierten GAAIN-Referenzdaten (scripts/centaur/buildPetTemplate.test.ts). Es wird wegen der GAAIN-Nutzungsbedingungen nicht mitgeliefert. Angenommen werden ein Mittelbild (3D) oder die Datei mit Negativ- und Positivmittel (4D), aus der das Mittel aller Probanden gebildet wird.",
+            "Mittleres SUVR-Bild aller Probanden des Tracers im MNI-Raum, für MK-6240 und Flortaucipir erzeugt aus den MR-normalisierten GAAIN-Referenzdaten (scripts/centaur/buildPetTemplate.test.ts). Es wird wegen der GAAIN-Nutzungsbedingungen nicht mitgeliefert. Angenommen werden ein Mittelbild (3D) oder die Datei mit Negativ- und Positivmittel (4D), aus der das Mittel aller Probanden gebildet wird. Für andere Tracer (PI-2620) eine eigene Vorlage im selben Format; ein anderes MNI-Raster wird auf MNI152 2009c (2 mm) umgerechnet.",
           )}
         >
-          {t("Tau-PET-Vorlage des Tracers laden (NIfTI, MNI152 2009c, 2 mm).")}
+          {t("Tau-PET-Vorlage des Tracers laden (NIfTI, MNI-Raum).")}
         </InfoText>
       )}
-      {props.petTemplate?.tracer && props.petTemplate.tracer !== tracer && (
-        <div className="warning-banner">{t("Die Vorlage ist für {a}, gewählt ist {b}.", { a: TRACER_LABELS[props.petTemplate.tracer], b: TRACER_LABELS[tracer] })}</div>
+      {tplMismatch && (
+        <div className="error-banner">
+          {t("Die Vorlage ist für {a}, gewählt ist {b}. Bitte die Vorlage des gewählten Tracers laden.", { a: TRACER_LABELS[props.petTemplate!.tracer!], b: TRACER_LABELS[tracer] })}
+        </div>
+      )}
+      {props.petTemplate && !props.petTemplate.tracer && (
+        <p className="tool-hint">{t("Tracer der Vorlage nicht erkennbar (Dateiname oder NIfTI-Beschreibung) – bitte sicherstellen, dass sie zum gewählten Tracer passt.")}</p>
       )}
       <p className="tool-hint">
         {t(
@@ -306,7 +322,12 @@ export function CentaurPanel(props: CentaurPanelProps) {
               </tbody>
             </table>
           </BigTable>
-          {o.result.uncertainty && (
+          {o.result.uncertainty && o.result.route === "pet" && (
+            <p className="tool-hint">
+              {t("Ohne Kalibrierung: In Klammern der CTR-Bereich für SUVR ± {p} % (Abweichung der unkalibrierten PET-only-SUVR von der Standardmethode bei MK-6240 und Flortaucipir: Median 3–5 %, 90 % der Werte bis 8–14 %). „Grenzwertig“: Die Einordnung kann innerhalb dieses Bereichs kippen.", { p: Math.round(o.result.uncertainty * 100) })}
+            </p>
+          )}
+          {o.result.uncertainty && o.result.route !== "pet" && (
             <p className="tool-hint">
               {t("Nicht validierter Tracer: In Klammern der CTR-Bereich für SUVR ± {p} % (Abweichung der App von der Standardmethode bei MK-6240 und Flortaucipir: 0–3 %). „Grenzwertig“: Die Einordnung kann innerhalb dieses Bereichs kippen.", { p: Math.round(o.result.uncertainty * 100) })}
             </p>

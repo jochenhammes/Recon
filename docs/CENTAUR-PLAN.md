@@ -129,6 +129,10 @@ Stand: 10.12.2026. Phase 1 begonnen (Code-Gerüst ohne Daten).
   Vorlage vom Anwender geladen, Level-B-Kalibrierung aus den Out-of-fold-Werten (`PET_CALIBRATIONS`). Browser:
   MK-6240 Proband 31 Meta 128,6 CTR (Standard 135,0), FTP AD01 Meta 59,2 (63,7), gleiche Stadien und Tau-Gruppen,
   etwa 20 s je Lauf. `main` gemergt (SPECT-Rekonstruktion, Startbildschirm).
+- 12.12.2026: PI-2620 im PET-only-Weg auswählbar, nur mit eigener Vorlage des Tracers (Vorlage eines anderen Tracers
+  sperrt den Lauf; Vorlagen auf anderem MNI-Raster werden auf MNI152 2009c 2 mm umgerechnet). Ohne Kalibrierung:
+  SUVR unverändert, CTR-Bereich für SUVR ± 10 % (`UNCALIBRATED_PET_SUVR_UNCERTAINTY`; unkalibrierte PET-only-SUVR wich
+  bei MK-6240/FTP im Median 3–5 %, im 90. Perzentil 8–14 % von der Standardmethode ab), „nicht validiert“.
 
 ## Hintergrund
 

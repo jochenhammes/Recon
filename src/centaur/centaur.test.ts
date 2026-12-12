@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mrCalibration } from "./calibrations";
+import { mrCalibration, petCalibration } from "./calibrations";
 import { CUT_POINTS, MR_VALIDATION, STANDARD_EQUATIONS, TRACERS, biologicalStage, centaurFromMeans, ctrFromSuvr, tauGroup, tracerFromName } from "./centaur";
 import { ROI_NAMES, type RoiMean } from "./rois";
 
@@ -53,6 +53,10 @@ describe("CenTauR scale (Moscoso Rial et al. 2026)", () => {
     expect(centaurFromMeans(means, "MK6240", "mr").level).toBe("A");
     expect(centaurFromMeans(means, "PI2620", "mr").level).toBeNull();
     expect(centaurFromMeans(means, "FTP", "mr", mrCalibration("FTP")).level).toBe("B");
+    // PET-only: calibrated tracers Level B without range; PI-2620 (own template, no link) with ± 10 %.
+    expect(centaurFromMeans(means, "MK6240", "pet", petCalibration("MK6240"))).toMatchObject({ level: "B", uncertainty: undefined });
+    expect(centaurFromMeans(means, "PI2620", "pet", petCalibration("PI2620"))).toMatchObject({ level: null, uncertainty: 0.1 });
+    expect(centaurFromMeans(means, "PI2620", "mr").uncertainty).toBe(0.03);
     expect(MR_VALIDATION.PI2620).toMatchObject({ status: "unvalidated", released: true });
     expect(TRACERS.filter((t) => MR_VALIDATION[t].released)).toEqual(["FTP", "MK6240", "PI2620"]);
     expect(a.reference).toBe(2);

@@ -4,7 +4,8 @@ import type { Tracer } from "../centaur/centaur";
 import type { CentaurRois } from "../centaur/rois";
 import { t } from "../i18n";
 import { BUNDLED_MNI, MNI_PROBSEG, fetchNifti } from "../normalization/templates";
-import type { TargetGrid } from "../resample/resample";
+import { type TargetGrid, resampleInto } from "../resample/resample";
+import { worldToVoxelTransform } from "../core/geometry";
 import { Volume3D } from "../viewer/volume";
 
 /** A Volume3D after structured cloning (the class prototype is lost). */
@@ -40,6 +41,7 @@ const STAGES: Record<string, () => string> = {
   "PET → T1": () => t("PET → T1 coregistrieren"),
   affin: () => t("T1 → MNI (affin)"),
   "pet-affin": () => t("PET → Tau-PET-Vorlage (affin)"),
+  "pet-template-grid": () => t("Vorlage auf das MNI152-2009c-Raster umrechnen"),
   nichtlinear: () => t("Verformung über die Gewebesegmentierung"),
   measure: () => t("ROIs im Probandenraum auswerten"),
 };
@@ -54,9 +56,16 @@ self.onmessage = async (event: MessageEvent<CentaurJob>) => {
     const onStage = (s: string) => post({ type: "progress", stage: STAGES[s]?.() ?? s });
     if (job.route === "pet") {
       const mask = await fetchNifti(BUNDLED_MNI.mask);
-      const tpl = vol(job.petTemplate);
-      if (mask.volume.nx !== tpl.nx || mask.volume.ny !== tpl.ny || mask.volume.nz !== tpl.nz)
-        throw new Error(t("Die Tau-PET-Vorlage liegt nicht auf dem MNI152-2009c-Raster (2 mm, 97 × 115 × 97)."));
+      // The template on the grid of the MNI152 2009c brain mask (2 mm); another MNI grid (e.g. SPM, 91 × 109 × 91) is
+      // resampled trilinearly, outside its field of view 0.
+      const m = mask.volume;
+      let tpl = vol(job.petTemplate);
+      if (tpl.nx !== m.nx || tpl.ny !== m.ny || tpl.nz !== m.nz) {
+        onStage("pet-template-grid");
+        const d = resampleInto(tpl, worldToVoxelTransform(tpl.geometry), { nx: m.nx, ny: m.ny, nz: m.nz, geometry: m.geometry }, "linear");
+        for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) d[i] = 0;
+        tpl = new Volume3D(d, m.nz, m.ny, m.nx, m.voxelSpacingMm, m.geometry);
+      }
       const brainMask = Float32Array.from(mask.volume.data, (v) => (v > 0.5 ? 1 : 0));
       const out = centaurPetRoute({ pet: vol(job.pet), petTemplate: tpl, brainMask, rois, tracer: job.tracer, onStage: (s) => onStage(s === "affin" ? "pet-affin" : s) });
       post({ type: "result", result: out }, [out.normalization.field.buffer]);
