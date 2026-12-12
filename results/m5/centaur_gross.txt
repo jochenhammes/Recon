@@ -1,0 +1,6 @@
+MK6240 mr: n = 50, subjects with |ΔCTR| > 25 in any ROI: 0
+MK6240 pet: n = 50, subjects with |ΔCTR| > 25 in any ROI: 7
+MK6240 ct-surrogate: n = 50, subjects with |ΔCTR| > 25 in any ROI: 2
+FTP mr: n = 100, subjects with |ΔCTR| > 25 in any ROI: 0
+FTP pet: n = 100, subjects with |ΔCTR| > 25 in any ROI: 7
+FTP ct-surrogate: n = 100, subjects with |ΔCTR| > 25 in any ROI: 4

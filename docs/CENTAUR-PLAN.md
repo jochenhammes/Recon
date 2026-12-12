@@ -343,6 +343,25 @@ Normalisierung selbst und damit MR-Route und Centiloid sind unverändert, Centil
   - Übereinstimmung der Positivität bei 17,9 CTR (κ) und der Stadien;
   - Fehlerrate der Normalisierung.
 - Ergebnisse unter `results/m5/`, nur Kennzahlen, keine Bilddaten.
+- **Übereinstimmung der Entscheidungen (12.12.2026, `scripts/centaur/agreement.test.ts`, `results/m5/`):** alle Links
+  Leave-one-out, PET-only out-of-fold; CT = T1-affiner Ersatz. Übereinstimmung in % (κ):
+
+  | Tracer, Route | Positiv (Meta ≥ 17,9) | Stadium (4 Stufen) | Tau-Gruppe (3 Stufen) | \|ΔCTR\| > 25 in einer ROI |
+  |---|---|---|---|---|
+  | MK-6240, MRT | 100 (1,00) | 94 (0,92) | 98 (0,97) | 0 / 50 |
+  | MK-6240, PET-only | 100 (1,00) | 94 (0,92) | 88 (0,82) | 7 / 50 |
+  | MK-6240, CT-Ersatz | 100 (1,00) | 96 (0,95) | 96 (0,94) | 2 / 50 |
+  | FTP, MRT | 100 (1,00) | 97 (0,95) | 97 (0,95) | 0 / 100 |
+  | FTP, PET-only | 97 (0,94) | 95 (0,92) | 93 (0,88) | 7 / 100 |
+  | FTP, CT-Ersatz | 97 (0,94) | 95 (0,92) | 94 (0,90) | 4 / 100 |
+
+  - Abweichungen nur bei Werten nahe den Cut-points; die Positivität kippt bei PET-only nie (MK-6240) bzw. in 3 von
+    100 Fällen (FTP).
+  - Große Abweichungen (> 25 CTR) bei PET-only: meist bei hohen CTR-Werten (Standard > 90 CTR) oder im kleinen
+    Frontal-ROI (13 ml). Zwei Probanden weichen in mehreren ROIs gleichgerichtet ab und deuten auf eine ungenaue
+    Registrierung: MK-6240 Nr. 39 (alle ROIs ≈ 30 % zu niedrig, Meta 65 statt 91 CTR) und FTP AD03 (Meta 123 statt
+    96, Mesial 103 statt 66). Kein Fall kippt dadurch in der Positivität; beide Fälle für eine Qualitätskontrolle
+    (Overlay, Kostenwert der Registrierung) nutzen.
 
 ## Phase 6 – Conference Abstract (EANM 2027)
 
