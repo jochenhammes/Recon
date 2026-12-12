@@ -527,7 +527,8 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
 - **Mit Normdaten:**
   - *Kortexdicke Mittelwert (IXI, Alter, Geschlecht, Feldstärke)* und *Kortexdicke SD (…)*: die erwartete Dicke gesunder Kontrollen für dieses Profil.
   - *Kortexdicke z*: (Patient − Mittelwert) / SD je Voxel.
-  - Die z-Karte ist nur dort definiert, wo mindestens 80 % der Kontrollen Kortex hatten.
+  - Die z-Karte ist nur dort definiert, wo die Mehrheit (mindestens 50 %) der Kontrollen nach der Normalisierung Kortex
+    hatte; auf dem 2-mm-Raster ist das das Kortexband (strengere Grenzen ließen fast nichts übrig).
   - Mittelwert und SD tragen „Mittelwert“ und „SD“ im Namen. **IMCALC** erkennt sie deshalb für eigene z-Rechnungen automatisch.
 - **3D-Darstellung:** Dickenkarte (MNI) und z-Karte lassen sich in der vierten Kachel auf die Kortexoberfläche
   projizieren ([3D-Kortexoberfläche statt MIP](#3d-kortexoberfläche-statt-mip)); für die z-Karte bietet sich
@@ -546,7 +547,8 @@ Bereich **Kortexdicke** (Leiste: *Kortexdicke*). Er wird aktiv, sobald ein MRT g
 - **Kennzahlen:** globale Dicke 2,45 mm mit 50 J. (Mann, 1,5 T), etwa −0,004 mm pro Jahr; am dünnsten pericalcarin,
   Cuneus und lingual (1,5–1,9 mm), am dicksten entorhinal und Insel (3,0–3,5 mm).
 - **Prüfung an zurückgehaltenen Kontrollen** (Modell aus 381, geprüft an 43): z der globalen Dicke im Mittel 0,01
-  (SD 0,86); Voxel-z gemittelt je Kontrolle 0,01 (SD 0,29), Streuung innerhalb einer Kontrolle 0,88 (erwartet ≈ 1).
+  (SD 0,86); Voxel-z gemittelt je Kontrolle 0,01 (SD 0,29), Streuung innerhalb einer Kontrolle 0,88 (erwartet ≈ 1) – diese
+  Voxelwerte stammen aus dem Kernbereich mit ≥ 80 % Kortex.
 - **Modell je Voxel und Region:** Dicke = β₀ + β₁·a + β₂·a² + β₃·weiblich + β₄·[3 T], mit a = (Alter − 50)/10. Die Streuung hängt linear vom Alter ab.
 - **Fehlende Normkarten:** In Ausgaben ohne `public/normative/thickness-ixi/` rechnet die Karte nur die Dicke.
 

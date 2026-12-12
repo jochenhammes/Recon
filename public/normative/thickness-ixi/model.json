@@ -21,7 +21,7 @@
   "ageCenter": 50,
   "ageScale": 10,
   "minN": 20,
-  "recommendedMinCortexFrequency": 0.8
+  "recommendedMinCortexFrequency": 0.5
  },
  "pipeline": {
   "segmentation": "FastSurferVINN (ONNX, Recon Studio)",

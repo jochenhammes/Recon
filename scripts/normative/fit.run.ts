@@ -108,7 +108,14 @@ function fitAll(recs: Rec[], nMask: number, labels: number[]): Fits {
   return { voxel: voxel.finish(), region: region.finish(), summary: summary.finish(), frequency: cortexCount.map((c) => c / recs.length), labels };
 }
 
-/** z-values of held-out controls: per subject the mean z over cortex voxels (frequency ≥ 0.8), and of the global thickness. */
+/**
+ * Share of controls with cortex in a voxel from which the z-map is shown (app default, stored in model.json). On the
+ * 2 mm grid the ribbons of different subjects overlap only partly: ≥ 0.8 leaves only ~3000 voxels (IXI), ≥ 0.5 the
+ * cortical band (~64000 voxels).
+ */
+const MIN_FREQUENCY = Number(env("MIN_FREQUENCY", "0.5"));
+
+/** z-values of held-out controls: per subject the mean z over cortex voxels (frequency ≥ MIN_FREQUENCY), and of the global thickness. */
 function holdoutCheck(fits: Fits, held: Rec[], nMask: number): string[] {
   const lines: string[] = [];
   const zg: number[] = [], zv: number[] = [], zvSd: number[] = [];
@@ -119,7 +126,7 @@ function holdoutCheck(fits: Fits, held: Rec[], nMask: number): string[] {
     const m = loadMni(r.id, nMask);
     const z: number[] = [];
     for (let q = 0; q < nMask; q++) {
-      if (fits.frequency[q] < 0.8 || !Number.isFinite(m.thickness[q]) || !Number.isFinite(v.mean[q])) continue;
+      if (fits.frequency[q] < MIN_FREQUENCY || !Number.isFinite(m.thickness[q]) || !Number.isFinite(v.mean[q])) continue;
       z.push((m.thickness[q] - v.mean[q]) / v.sd[q]);
     }
     if (!z.length) continue;
@@ -223,7 +230,7 @@ it("fit normative maps", () => {
       ageCenter: AGE_CENTER,
       ageScale: AGE_SCALE,
       minN: MIN_N,
-      recommendedMinCortexFrequency: 0.8,
+      recommendedMinCortexFrequency: MIN_FREQUENCY,
     },
     pipeline: { segmentation: "FastSurferVINN (ONNX, Recon Studio)", thickness: "Laplace + Yezzi-Prince, mid-cortical layer for regions", normalization: { template: tpl.name, ...THICKNESS_NORMALIZATION }, fwhmMm: THICKNESS_FWHM_MM },
     grid: { dims: [g.nx, g.ny, g.nz], template: "MNI152NLin2009cAsym_res-02" },
