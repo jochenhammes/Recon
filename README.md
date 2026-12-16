@@ -1,7 +1,7 @@
 # Recon Studio
 
 Browserbasierte Werkbank für nuklearmedizinische Bilddaten: PET, SPECT, CT und MRT laden, fusionieren, registrieren,
-segmentieren, quantifizieren, bearbeiten und exportieren – inklusive SPECT-Rekonstruktion aus Rohdaten.
+segmentieren, quantifizieren, bearbeiten und exportieren – inklusive SPECT-Rekonstruktion aus Rohdaten mit Schwächungskorrektur nach Chang.
 Alles läuft im Browser; es gibt keinen Server, **die Daten verlassen den Rechner nicht**.
 
 ![Recon Studio: PET/CT mit CT-Organsegmentierung und Label-Analyse](docs/images/uebersicht.jpg)
