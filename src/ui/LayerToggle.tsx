@@ -17,6 +17,8 @@ export interface LayerToggleRow {
   locked?: boolean;
   /** Acquisition time (ms) of the dataset or of the acquisition it belongs to: rows are sorted and grouped by it. */
   timeMs?: number;
+  /** Standard space of the dataset (e.g. "MNI152 2009c"); undefined = patient space. */
+  space?: string;
 }
 
 /** Rows of one acquisition are at most this far apart (same as the dosimetry sessions). */
@@ -38,6 +40,19 @@ function byTime(rows: LayerToggleRow[]): { row: LayerToggleRow; group?: string }
   untimed.forEach((r, i) => out.push({ row: r, group: i === 0 ? t("ohne Datum") : undefined }));
   return out;
 }
+
+/** Patient space first, then each standard space in order of appearance. */
+function bySpace(rows: LayerToggleRow[]): [string | undefined, LayerToggleRow[]][] {
+  const out: [string | undefined, LayerToggleRow[]][] = [[undefined, []]];
+  for (const r of rows) {
+    const g = out.find(([s]) => s === r.space);
+    if (g) g[1].push(r);
+    else out.push([r.space, [r]]);
+  }
+  return out.filter(([, list]) => list.length > 0);
+}
+
+const spaceTitle = (space: string | undefined) => (space ? t("Standardraum · {name}", { name: space }) : t("Patientenraum"));
 
 /** MIP view: its own dataset and color table. */
 export interface MipSettings {
@@ -124,7 +139,20 @@ export function LayerToggle({
       )}
     </li>
   );
+  // Patient-space and standard-space data in separate blocks (only when both occur), each in chronological order.
+  const mixed = new Set(rows.map((r) => r.space)).size > 1;
   const grouped = (list: LayerToggleRow[]) =>
+    bySpace(list).flatMap(([space, part]) => [
+      ...(mixed
+        ? [
+            <li key={`s-${space ?? ""}-${part[0].id}`} className="layer-toggle-space" aria-hidden="true">
+              {spaceTitle(space)}
+            </li>,
+          ]
+        : []),
+      ...timeGrouped(part),
+    ]);
+  const timeGrouped = (list: LayerToggleRow[]) =>
     byTime(list).flatMap(({ row: r, group }) => [
       ...(group
         ? [
