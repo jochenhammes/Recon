@@ -82,7 +82,7 @@ import { loadBundledEntry } from "./brain/load";
 import { cacheUserFiles, cachedEntryIds, cachedUserFiles, removeCachedEntry } from "./brain/userCache";
 import { BrainCatalog } from "./ui/BrainCatalog";
 import { LangToggle } from "./ui/LangToggle";
-import { tx, useLang, tBoth } from "./i18n";
+import { tn, tx, useLang, tBoth } from "./i18n";
 import { parseXmlLabelTable } from "./atlas/labelNifti";
 import { LabelAnalysis, type LabelAnalysisResult } from "./ui/LabelAnalysis";
 import { listZip } from "./core/unzip";
@@ -896,7 +896,7 @@ function App() {
       setCoregResults({});
       setProjectionSet(null);
       live.current = { entries: st.entries, referenceId: st.referenceId, activeId: st.activeId, overlayIds: st.overlayIds ?? [] };
-      setNotice(tx("Projekt „{name}“ geöffnet: {length} {v}.", { name: file.name, length: st.entries.length, v: st.entries.length === 1 ? tx("Datensatz") : tx("Datensätze") }));
+      setNotice(tn(st.entries.length, "Projekt „{name}“ geöffnet: {n} Datensatz.", "Projekt „{name}“ geöffnet: {n} Datensätze.", { name: file.name }));
     } catch (e) {
       setProjectError(e instanceof ProjectError ? e.message : tx("Öffnen fehlgeschlagen: {v}", { v: e instanceof Error ? e.message : String(e) }));
     } finally {
@@ -990,7 +990,9 @@ function App() {
     const d0 = createDataset(loaded.volume, loaded.source, fileName);
     const d = loaded.dynamic ? { ...d0, dynamic: loaded.dynamic } : d0;
     // Label images (atlas, segmentation) come back as atlases: label colors, region list, region statistics.
-    const ds = loaded.atlas ? { ...d, atlas: loaded.atlas } : d;
+    const d1 = loaded.atlas ? { ...d, atlas: loaded.atlas } : d;
+    // NIfTI recognized as standard space (name, template grid, header): offered for the surface and back transformation.
+    const ds = loaded.standardSpace ? { ...d1, standardSpace: loaded.standardSpace } : d1;
     const decision = autoDecision(ds);
     const entry = addDataset(ds, decision);
     loadDecisions.current.push({ name: entryShort({ ...entry }), shown: decision !== "hidden" });
@@ -3016,7 +3018,7 @@ function App() {
         }
       }
       setImcalcResults((prev) => [...prev, ...created]);
-      setImcalcStatus(tx("{length} {v} angelegt{v2}.", { length: created.length, v: created.length === 1 ? tx("Datensatz") : tx("Datensätze"), v2: created.length > 1 ? tx(" – weitere über „Ebenen“ einblenden") : "" }));
+      setImcalcStatus(tn(created.length, "{n} Datensatz angelegt{v2}.", "{n} Datensätze angelegt{v2}.", { v2: created.length > 1 ? tx(" – weitere über „Ebenen“ einblenden") : "" }));
     } catch (e) {
       setImcalcError(e instanceof Error ? e.message : String(e));
       setImcalcStatus(null);
@@ -3810,7 +3812,7 @@ function App() {
       const hidden = d.filter((x) => !x.shown);
       if (hidden.length)
         setNotice(
-          tx("{length} {v} geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", { length: d.length, v: d.length === 1 ? tx("Datensatz") : tx("Datensätze"), v2: hidden.map((h) => h.name).join(", ") }),
+          tn(d.length, "{n} Datensatz geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", "{n} Datensätze geladen – nicht eingeblendet: {v2}. Einblenden über „Ebenen“ oben rechts im Viewer.", { v2: hidden.map((h) => h.name).join(", ") }),
         );
     }
   }
@@ -5033,7 +5035,7 @@ function App() {
       headerInfo={
         <ActivityBar
           activities={activities}
-          idleText={entries.length ? tx("{length} {v} geladen", { length: entries.length, v: entries.length === 1 ? tx("Datensatz") : tx("Datensätze") }) : undefined}
+          idleText={entries.length ? tn(entries.length, "{n} Datensatz geladen", "{n} Datensätze geladen") : undefined}
           onOpen={(tab) => {
             setActiveTab(tab);
             setPanelOpen(true);

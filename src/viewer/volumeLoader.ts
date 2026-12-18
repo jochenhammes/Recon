@@ -1,3 +1,4 @@
+import { detectNiftiSpace } from "../brain/detectSpace";
 import * as dicomParser from "dicom-parser";
 import { Volume3D } from "./volume";
 import type { DicomPixelEncoding, DicomSourceFile, DynamicInfo, NiftiSourceInfo, VolumeSource } from "../dataset/types";
@@ -35,6 +36,8 @@ export interface LoadedVolume {
   atlas?: AtlasInfo;
   /** Set for dynamic (4D) data: frames and timing; `volume` is the time-weighted mean. */
   dynamic?: DynamicInfo;
+  /** Standard space recognized from a NIfTI (file name, template grid, header code); undefined = patient space. */
+  standardSpace?: string;
 }
 
 /** Time-weighted mean of the frames (equal weights if durations are unknown). */
@@ -179,16 +182,18 @@ async function loadNiftiFile(file: File, table?: Map<number, string>, sidecarJso
   let buffer = await file.arrayBuffer();
   if (/\.gz$/i.test(file.name)) buffer = await decompressGzip(buffer);
   const { volume, nifti } = parseNifti1(buffer);
+  const standardSpace = detectNiftiSpace(file.name, nifti, volume.geometry, [volume.nx, volume.ny, volume.nz]);
+  const space = standardSpace ? { standardSpace } : {};
   const dynamic = niftiDynamic(buffer, volume, sidecarJson);
   if (dynamic) {
     // The dataset shows the time-weighted mean; the frames are kept for kinetic modelling.
     const mean = volume.withData(meanOfFrames(dynamic.frames, dynamic.duration));
     const modalityGuess = guessNiftiModality(file.name, mean, { dynamic: true, sidecar: sidecarJson });
-    return { volume: mean, source: { kind: "nifti", fileName: file.name, nifti, modalityGuess }, dynamic };
+    return { volume: mean, source: { kind: "nifti", fileName: file.name, nifti, modalityGuess }, dynamic, ...space };
   }
   const atlas = detectAtlas(volume, nifti, file.name, table);
   const modalityGuess = atlas ? undefined : guessNiftiModality(file.name, volume, { sidecar: sidecarJson });
-  return { volume, source: { kind: "nifti", fileName: file.name, nifti, modalityGuess }, atlas };
+  return { volume, source: { kind: "nifti", fileName: file.name, nifti, modalityGuess }, atlas, ...space };
 }
 
 /** All frames of a 4D NIfTI (dim[4] > 1) with timing from a BIDS sidecar or pixdim[4]; null for 3D files. */
