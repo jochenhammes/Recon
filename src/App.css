@@ -2933,6 +2933,16 @@ select.dos-unit {
   width: auto;
   padding: 4px 10px;
 }
+.layer-toggle li.layer-toggle-space {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  padding: 7px 2px 0;
+  list-style: none;
+}
+.layer-toggle li.layer-toggle-space:first-child {
+  padding-top: 2px;
+}
 .layer-toggle li.layer-toggle-group {
   font-size: 10.5px;
   color: var(--text-dim);

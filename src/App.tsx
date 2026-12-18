@@ -5099,11 +5099,11 @@ function App() {
                   onWindowChange: (w) => setMipChoice((m) => ({ ...m, window: w })),
                 }}
                 rows={[
-                  ...[...overlays].reverse().map((e) => ({ id: e.id, label: entryShort(e), title: entryLabel(e), lut: e.display.lut, visible: e.display.visible, opacity: e.display.opacity, role: "overlay" as const, timeMs: entryTimes.get(e.id) })),
-                  ...(reference ? [{ id: reference.id, label: entryShort(reference), title: entryLabel(reference), lut: reference.display.lut, visible: reference.display.visible, role: "base" as const, locked: overlays.length === 0, timeMs: entryTimes.get(reference.id) }] : []),
+                  ...[...overlays].reverse().map((e) => ({ id: e.id, label: entryShort(e), title: entryLabel(e), lut: e.display.lut, visible: e.display.visible, opacity: e.display.opacity, role: "overlay" as const, timeMs: entryTimes.get(e.id), space: entrySpace(e) })),
+                  ...(reference ? [{ id: reference.id, label: entryShort(reference), title: entryLabel(reference), lut: reference.display.lut, visible: reference.display.visible, role: "base" as const, locked: overlays.length === 0, timeMs: entryTimes.get(reference.id), space: entrySpace(reference) }] : []),
                   ...entries
                     .filter((e) => e.id !== reference?.id && !overlays.some((o) => o.id === e.id))
-                    .map((e) => ({ id: e.id, label: entryShort(e), title: tx("{v} – anklicken zum Einblenden", { v: entryLabel(e) }), lut: e.display.lut, visible: false, role: "hidden" as const, timeMs: entryTimes.get(e.id) })),
+                    .map((e) => ({ id: e.id, label: entryShort(e), title: tx("{v} – anklicken zum Einblenden", { v: entryLabel(e) }), lut: e.display.lut, visible: false, role: "hidden" as const, timeMs: entryTimes.get(e.id), space: entrySpace(e) })),
                 ]}
                 onVisibleChange={(id, visible) => {
                   const e = byId(id);
