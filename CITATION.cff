@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Recon Studio, please cite it as below."
+title: "Recon Studio"
+abstract: >-
+  Browser-based workbench for nuclear medicine imaging data: load, fuse, register, segment, quantify, edit and
+  export PET, SPECT, CT and MRI scans. Everything runs in the browser; image data never leave the computer.
+type: software
+authors:
+  - family-names: Hammes
+    given-names: Jochen
+version: "1.0"
+date-released: "2026-12-18"
+doi: 10.5281/zenodo.25415723
+license: Apache-2.0
+repository-code: "https://github.com/jochenhammes/Recon"
+url: "https://jochenhammes.github.io/Recon/"

@@ -64,6 +64,11 @@ die CT-Segmentierung läuft dort ggf. auf der CPU.
 `src/header` DICOM-Header · `src/dosimetry` Dosimetrie · `src/export` DICOM/NIfTI/ZIP · `src/workers` Web Worker · `src/ui`, `src/components` Oberfläche ·
 `tools/totalseg-onnx` Export des Segmentierungsmodells nach ONNX.
 
+## Zitieren
+
+Version 1.0 ist bei Zenodo archiviert: [doi:10.5281/zenodo.25415723](https://doi.org/10.5281/zenodo.25415723).
+Zitierangaben stehen in [CITATION.cff](CITATION.cff) (GitHub zeigt sie unter „Cite this repository“).
+
 ## Lizenz
 
 Recon Studio steht unter der [Apache License 2.0](LICENSE); Copyright 2026 Jochen Hammes. Hinweise zu Drittkomponenten,
